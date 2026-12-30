@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/http";
 import { read, type Scope } from "./access";
+import { counts } from "./keys";
 
 export type Row = {
 	id: string;
@@ -95,15 +96,8 @@ export function mergeSnapshot(old: View | undefined, v: View): View {
 	const fail = (): never => {
 		throw new Error("Invalid container snapshot");
 	};
-	if (v.summary) {
-		if (
-			!Array.isArray(v.summary) ||
-			v.summary.length !== 4 ||
-			!v.summary.every((x) => Number.isInteger(x) && x >= 0 && x <= 512)
-		)
-			return fail();
-		return { status: v.status, summary: v.summary };
-	}
+	if (v.summary !== undefined)
+		return { status: v.status, summary: counts(v.summary) };
 	if (v.unchanged) {
 		if (
 			!old?.version ||
@@ -247,29 +241,21 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 			pending = task;
 			const timeout = setTimeout(() => task.abort(), 10000);
 			try {
-				const request = (query: string) =>
-					read<View>({ id, user, revoke }, query, task.signal);
-				const { success, data } = await request(
+				const request = async (query: string) => {
+					const data = await read<View>(
+						{ id, user, revoke },
+						query,
+						task.signal,
+					);
+					if (task.signal.aborted || pending !== task) throw new Error();
+					if (["disabled", "unavailable", "pending"].includes(data.status))
+						throw new ApiError("Access unavailable", 200, undefined);
+					return data;
+				};
+				const data = await request(
 					`patch=1&version=${encodeURIComponent(cache?.version ?? "")}`,
 				);
 				if (pending !== task) return;
-				if (!success || !data) {
-					cache = undefined;
-					setView(undefined);
-					cancel();
-					revoke();
-					return;
-				}
-				if (task.signal.aborted) throw new Error();
-				if (
-					data.status === "disabled" ||
-					data.status === "unavailable" ||
-					data.status === "pending"
-				) {
-					cancel();
-					revoke();
-					return;
-				}
 				if (data.status !== "ready") {
 					cache = undefined;
 					setView({
@@ -287,13 +273,8 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 						setView(undefined);
 						const full = await request("");
 						if (pending !== task) return;
-						if (
-							!full.success ||
-							task.signal.aborted ||
-							full.data.status !== "ready"
-						)
-							throw new Error();
-						cache = mergeSnapshot(undefined, full.data);
+						if (full.status !== "ready") throw new Error();
+						cache = mergeSnapshot(undefined, full);
 					}
 					setView(cache);
 				}

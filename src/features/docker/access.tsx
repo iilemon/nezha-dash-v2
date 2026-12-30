@@ -8,7 +8,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import RetryableLazy from "@/components/RetryableLazy";
-import { requestJson } from "@/lib/http";
+import { ApiError, requestJson } from "@/lib/http";
 import type { LoginUserResponse } from "@/types/nezha-api";
 import { inventory } from "./keys";
 
@@ -41,24 +41,11 @@ export async function read<T>(
 			headers: { "X-Nezha-User": scope.user },
 		},
 	);
-	if (!r.success) return r;
-	const data = inventory(r.data);
-	if (
-		scope.user === "0" &&
-		data &&
-		typeof data === "object" &&
-		("version" in data || ("containers" in data && data.containers))
-	)
-		throw new Error("Invalid public response");
-	return { ...r, data };
+	if (!r.success || !r.data)
+		throw new ApiError("Invalid response", 200, undefined);
+	return inventory(r.data, scope.user === "0");
 }
-type Setting = {
-	data: {
-		config: {
-			docker_visibility?: string;
-		};
-	};
-};
+type Setting = { data: { config: { docker_visibility?: string } } };
 
 // Observe existing queries without creating an observer that refetches either one.
 export function useDockerTab(
@@ -113,8 +100,7 @@ export function useDockerTab(
 				if (
 					req === task &&
 					!task.signal.aborted &&
-					r.success &&
-					["ready", "stale", "error"].includes(r.data.status)
+					["ready", "stale", "error"].includes(r.status)
 				) {
 					granted = true;
 					setGrant(key);

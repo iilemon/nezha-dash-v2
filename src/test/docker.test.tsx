@@ -176,9 +176,30 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 	};
 	expect(inventory(page)).toEqual(long);
 	expect(inventory(long)).toEqual(long);
-	expect(inventory({ z: [{ i: 1, n: "host", ...page }] })).toEqual({
-		nodes: [{ id: 1, name: "host", ...long }],
+	expect(() => inventory({ z: [{ i: 1, n: "host", ...page }] })).toThrow();
+	expect(() => inventory({ nodes: [long] })).toThrow();
+	for (const input of [
+		page,
+		long,
+		{ q: "ready", e: { abc: ["private"] } },
+		{ status: "ready", changes: long.changes },
+	])
+		expect(() => inventory(input, true)).toThrow();
+	expect(inventory({ q: "ready", c: null }, true)).toEqual({
+		status: "ready",
+		containers: null,
 	});
+	for (const summary of [
+		[1, 2, 0, 0],
+		[2, 1, 2, 0],
+		[1, 0, 0, 2],
+		[513, 0, 0, 0],
+	]) {
+		expect(() => inventory({ q: "ready", s: summary })).toThrow();
+		expect(() =>
+			mergeSnapshot(undefined, { status: "ready", summary }),
+		).toThrow();
+	}
 	expect(inventory({ q: "ready", s: [1, 1, 0, 0], c: [row] })).toEqual({
 		status: "ready",
 		summary: [1, 1, 0, 0],

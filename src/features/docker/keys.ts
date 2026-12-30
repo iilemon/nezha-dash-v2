@@ -34,7 +34,17 @@ const container: Record<string, string> = {
 };
 const port = { a: "IP", u: "PublicPort", d: "PrivatePort", y: "Type" };
 const change = { i: "id", n: "name", k: "kind", a: "at" };
-const fleet = { z: "nodes", d: "disabled", x: "next" };
+export function counts(value: unknown): number[] {
+	if (
+		!Array.isArray(value) ||
+		value.length !== 4 ||
+		!value.every((n) => Number.isInteger(n) && n >= 0 && n <= 512) ||
+		value[1] + value[2] > value[0] ||
+		value[3] > value[0]
+	)
+		throw new Error("Invalid counts");
+	return value;
+}
 
 function expand(
 	raw: unknown,
@@ -46,7 +56,7 @@ function expand(
 	const out: Record<string, unknown> = {};
 	for (const [k, v] of Object.entries(raw)) {
 		const name = short
-			? Object.keys(keys).includes(k)
+			? Object.hasOwn(keys, k)
 				? keys[k]
 				: undefined
 			: k.length > 1 && k !== "__proto__"
@@ -57,19 +67,21 @@ function expand(
 	}
 	return out;
 }
-function page(raw: unknown, short: boolean) {
+// This tab only consumes single-server responses, never a fleet or a cursor for another user.
+export function inventory<T>(raw: T, anonymous = false): T {
+	if (!raw || typeof raw !== "object" || "nodes" in raw)
+		throw new Error("Invalid inventory");
+	const short = "q" in raw;
 	const obj = expand(raw, fields, short);
 	if (typeof obj.status !== "string")
 		throw new Error("Invalid inventory status");
-	if (obj.summary !== undefined) {
-		if (
-			!Array.isArray(obj.summary) ||
-			obj.summary.length !== 4 ||
-			!obj.summary.every((n) => Number.isInteger(n) && n >= 0 && n <= 512)
-		)
-			throw new Error("Invalid counts");
-		return { status: obj.status, summary: obj.summary };
-	}
+	if (obj.summary !== undefined)
+		return { status: obj.status, summary: counts(obj.summary) } as T;
+	if (
+		anonymous &&
+		Object.keys(obj).some((k) => k !== "status" && obj[k] != null)
+	)
+		throw new Error("Invalid public response");
 	if (Array.isArray(obj.containers))
 		obj.containers = obj.containers.map((x) => {
 			const row = expand(x, container, short);
@@ -79,16 +91,5 @@ function page(raw: unknown, short: boolean) {
 		});
 	if (Array.isArray(obj.changes))
 		obj.changes = obj.changes.map((x) => expand(x, change, short));
-	return obj;
-}
-export function inventory<T>(raw: T): T {
-	if (!raw || typeof raw !== "object") throw new Error("Invalid inventory");
-	if ("z" in raw || "nodes" in raw) {
-		const short = "z" in raw;
-		const result = expand(raw, fleet, short);
-		if (Array.isArray(result.nodes))
-			result.nodes = result.nodes.map((n) => page(n, short));
-		return result as T;
-	}
-	return page(raw, "q" in raw) as T;
+	return obj as T;
 }
