@@ -91,6 +91,7 @@ describe("read-only user inventory", () => {
 	});
 	it("requires a valid observed start", () => {
 		expect(elapsed(row, 300)).toBeNull();
+		expect(elapsed({ ...row, state: "exited", started: 110 }, 300)).toBeNull();
 		expect(elapsed({ ...row, started: 99 }, 300)).toBeNull();
 		expect(elapsed({ ...row, started: 305 }, 300)).toBeNull();
 		expect(elapsed({ ...row, started: 110 }, 300)).toBe(190);

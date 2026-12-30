@@ -154,7 +154,14 @@ export default function Containers(scope: Scope) {
 								>
 									{r.name}
 								</span>
-								{signal(r)}
+								<span className="flex flex-col items-end gap-0.5">
+									{signal(r)}
+									{view?.server_time && elapsed(r, now) !== null && (
+										<span className="text-xs text-muted-foreground tabular-nums group-open:hidden">
+											{duration(r)}
+										</span>
+									)}
+								</span>
 								<span
 									title={r.image}
 									className="col-span-2 col-start-1 row-start-2 truncate pr-6 font-sans text-xs leading-[18px] tracking-[0.01em] text-muted-foreground group-open:whitespace-normal group-open:break-all"
