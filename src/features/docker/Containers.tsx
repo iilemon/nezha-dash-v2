@@ -1,7 +1,20 @@
-import { ChevronDown } from "lucide-react";
+import {
+	ArrowRight,
+	Box,
+	Boxes,
+	Check,
+	ChevronDown,
+	Clock3,
+	Copy,
+	Info,
+	Network,
+	Waypoints,
+} from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Card } from "@/components/ui/card";
 import type { Scope } from "./access";
-import styles from "./cards.module.css";
+import s from "./cards.module.css";
 import {
 	cardStatus,
 	elapsed,
@@ -14,6 +27,25 @@ import {
 } from "./snapshot";
 
 const messages: Record<string, [string, string]> = {
+	all: ["全部", "All"],
+	overview: ["容器概览", "Container overview"],
+	ratio: ["运行占比", "Running"],
+	overlap: [
+		"异常单独统计，可能包含运行中的容器。",
+		"Issues can include running containers.",
+	],
+	details: ["容器信息", "Container info"],
+	full: ["名称与镜像", "Name and image"],
+	image: ["镜像", "Image"],
+	more: ["显示完整 ID", "Show full ID"],
+	copy: ["复制完整 ID", "Copy full ID"],
+	copied: ["已复制", "Copied"],
+	hostPort: ["主机地址与端口", "Host address and port"],
+	target: ["容器端口", "Container port"],
+	showPorts: ["查看全部端口", "Show all ports"],
+	less: ["收起端口", "Show fewer ports"],
+	unpublished: ["无端口映射", "No port bindings"],
+	noMatch: ["没有符合条件的容器", "No matching containers"],
 	running: ["运行中", "Running"],
 	exited: ["已停止", "Stopped"],
 	created: ["已创建", "Created"],
@@ -22,10 +54,9 @@ const messages: Record<string, [string, string]> = {
 	dead: ["异常退出", "Dead"],
 	removing: ["移除中", "Removing"],
 	healthy: ["健康", "Healthy"],
-	unhealthy: ["健康检查失败", "Health check failed"],
+	unhealthy: ["健康检查失败", "Unhealthy"],
 	starting: ["启动中", "Starting"],
 	checking: ["检查中", "Checking"],
-	noHealth: ["无信息", "No data"],
 	lastHealth: ["上次上报的健康检查", "Last reported health check"],
 	unknown: ["未知", "Unknown"],
 	name: ["容器", "Container"],
@@ -33,8 +64,7 @@ const messages: Record<string, [string, string]> = {
 	state: ["运行状态", "State"],
 	health: ["健康检查", "Health"],
 	network: ["网络模式", "Network mode"],
-	published: ["已发布映射", "Published bindings"],
-	total: ["总数", "Total"],
+	published: ["已发布", "Published"],
 	issues: ["异常", "Issues"],
 	bindings: ["端口映射", "Port bindings"],
 	exposed: ["仅声明", "Exposed only"],
@@ -47,7 +77,7 @@ const messages: Record<string, [string, string]> = {
 	limit: ["超出上报上限", "Limit exceeded"],
 	missing: ["未上报", "Not reported"],
 	born: ["创建时间", "Created at"],
-	duration: ["运行时长", "Uptime"],
+	duration: ["已运行", "Up"],
 	start: ["最近启动", "Started at"],
 	loading: ["正在读取容器…", "Loading containers…"],
 	empty: ["此服务器暂无容器", "No containers on this server"],
@@ -57,76 +87,465 @@ const messages: Record<string, [string, string]> = {
 	stale: ["采集数据已过期", "Snapshot expired"],
 	error: ["容器采集暂不可用", "Collector unavailable"],
 };
-export default function Containers(scope: Scope) {
+
+function useLabels() {
 	const { i18n } = useTranslation();
 	const zh = i18n.language.startsWith("zh");
 	const t = (key: string) => (messages[key] ?? messages.unknown)[zh ? 0 : 1];
+	return { zh, t };
+}
+
+function Overview({ counts }: { counts: number[] }) {
+	const { t, zh } = useLabels();
+	const [total, running, , issues] = counts;
+	const ratio = total ? Math.min(1, running / total) : 0;
+	const percent = total
+		? new Intl.NumberFormat(zh ? "zh-CN" : "en-US", {
+				style: "percent",
+				maximumFractionDigits: 1,
+			}).format(ratio)
+		: "—";
+	// Only the running population contributes to this ring. The remainder has no state label.
+	const segments = total > 1 && total <= 24 ? total : 1;
+	const step = 360 / segments;
+	const gap = segments > 1 ? Math.min(5, step / 5) : 0;
+	return (
+		<Card className={s.overview} role="region" aria-label={t("overview")}>
+			<div className={s.headline}>
+				<Boxes size={19} aria-hidden />
+				<h2>{t("overview")}</h2>
+				<span>{zh ? `共 ${total} 个` : `${total} total`}</span>
+			</div>
+			<div className={s.meter}>
+				<svg viewBox="0 0 120 120" fill="none" strokeWidth="7" aria-hidden>
+					{Array.from({ length: segments }, (_, i) => (
+						<circle
+							key={i * step}
+							cx="60"
+							cy="60"
+							r="54"
+							pathLength="360"
+							strokeDasharray={`${step - gap} 360`}
+							transform={`rotate(${i * step + gap / 2 - 90} 60 60)`}
+							className="stroke-stone-100 dark:stroke-stone-800"
+						/>
+					))}
+					{ratio > 0 && (
+						<circle
+							cx="60"
+							cy="60"
+							r="54"
+							pathLength="360"
+							transform={`rotate(${gap / 2 - 90} 60 60)`}
+							strokeDasharray={
+								gap
+									? Array.from(
+											{ length: running },
+											(_, i) =>
+												`${step - gap} ${i === running - 1 ? 360 : gap}`,
+										).join(" ")
+									: `${ratio * 360} 360`
+							}
+							className="stroke-green-500"
+						/>
+					)}
+				</svg>
+				<strong>{percent}</strong>
+				<span>{t("ratio")}</span>
+			</div>
+			<dl className={s.metrics}>
+				{["running", "exited", "issues"].map((key, i) => (
+					<div
+						key={key}
+						data-tone={i === 0 ? "green" : i === 2 && issues ? "red" : "grey"}
+					>
+						<dt>
+							<i />
+							{t(key)}
+						</dt>
+						<dd>{counts[i + 1]}</dd>
+					</div>
+				))}
+			</dl>
+			{issues > 0 && (
+				<p className={s.note}>
+					<Info size={14} />
+					{t("overlap")}
+				</p>
+			)}
+		</Card>
+	);
+}
+
+function Identifier({ id }: { id: string }) {
+	const { t } = useLabels();
+	const [show, setShow] = useState(false);
+	const [done, setDone] = useState(false);
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(id);
+			setDone(true);
+			setTimeout(() => setDone(false), 1800);
+		} catch {
+			setShow(true);
+		}
+	}
+	return (
+		<div className={s.identifier}>
+			<button
+				type="button"
+				aria-label={t("more")}
+				aria-expanded={show}
+				onClick={() => setShow(!show)}
+			>
+				<code>{show || id.length <= 12 ? id : `${id.slice(0, 12)}…`}</code>
+			</button>
+			<button
+				type="button"
+				title={t("copy")}
+				aria-label={done ? t("copied") : t("copy")}
+				onClick={copy}
+			>
+				{done ? (
+					<Check size={14} className="text-green-600" />
+				) : (
+					<Copy size={14} />
+				)}
+			</button>
+		</div>
+	);
+}
+
+function Ports({ row }: { row: Row }) {
+	const { t, zh } = useLabels();
+	const [all, setAll] = useState(false);
+	const { ports, published } = row;
+	const limit = ports === "limit" || published === "limit";
+	const list = Array.isArray(ports) ? ports : [];
+	return (
+		<section className={s.ports}>
+			<h3>
+				<Waypoints aria-hidden size={16} />
+				{t("bindings")}
+				{published && !limit && (
+					<span>
+						{t("published")} {published}
+						{zh ? " 条" : ""}
+					</span>
+				)}
+			</h3>
+			{!list.length ? (
+				<p>{t(limit ? "limit" : ports ? "unpublished" : "missing")}</p>
+			) : (
+				<>
+					<div className={s.map}>
+						<div className={s.portLabels}>
+							<span>{t("hostPort")}</span>
+							<span>{t("target")}</span>
+						</div>
+						{list.slice(0, all ? undefined : 4).map((p, i) => (
+							<div
+								key={[p.IP, p.PublicPort, p.PrivatePort, p.Type, i].join("/")}
+							>
+								{p.PublicPort ? (
+									<>
+										<code>
+											{p.IP?.includes(":") ? `[${p.IP}]` : p.IP || t("missing")}
+											:<b>{p.PublicPort}</b>
+										</code>
+										<ArrowRight size={14} aria-hidden />
+									</>
+								) : (
+									<span>{t("exposed")}</span>
+								)}
+								<code>
+									<b>{p.PrivatePort}</b>/{p.Type}
+								</code>
+							</div>
+						))}
+					</div>
+					{list.length > 4 && (
+						<button
+							type="button"
+							className={s.more}
+							aria-expanded={all}
+							onClick={() => setAll(!all)}
+						>
+							{all ? t("less") : `${t("showPorts")} (${list.length})`}
+						</button>
+					)}
+				</>
+			)}
+		</section>
+	);
+}
+
+function Panel({
+	row: r,
+	now,
+	compact,
+}: {
+	row: Row;
+	now?: number;
+	compact: boolean;
+}) {
+	const { t, zh } = useLabels();
+	const date = (x?: number) =>
+		x && x > 0 && x <= (now ?? Date.now() / 1000)
+			? new Date(x * 1000).toLocaleString(zh ? "zh-CN" : "en-US", {
+					hour12: false,
+				})
+			: null;
+	const started = now && elapsed(r, now) !== null ? date(r.started) : null;
+	const health = healthCheck(r.health);
+	const status = cardStatus(r);
+	const fields = [
+		[t("state"), status !== lifecycle(r.state) && t(lifecycle(r.state))],
+		[
+			t(r.state === "running" ? "health" : "lastHealth"),
+			r.health &&
+				status !== health &&
+				t(health === "starting" ? "checking" : health),
+		],
+		[
+			t("network"),
+			(compact || started || (r.network_mode?.length ?? 0) > 20) &&
+				(r.network_mode || t(r.network ?? "missing")),
+		],
+		[t("born"), date(r.created)],
+		[t("start"), started],
+	];
+	const missing = [
+		!r.health && t("health"),
+		!date(r.created) && t("born"),
+		r.state === "running" && !started && t("start"),
+	].filter(Boolean);
+	return (
+		<>
+			<section className={s.info}>
+				<h3>
+					<Box size={16} aria-hidden />
+					{t("details")}
+				</h3>
+				<dl>
+					{fields.map(([key, value]) =>
+						value ? (
+							<div key={String(key)}>
+								<dt>{key}</dt>
+								<dd>{value}</dd>
+							</div>
+						) : null,
+					)}
+					<div>
+						<dt>ID</dt>
+						<dd>
+							<Identifier id={r.id} />
+						</dd>
+					</div>
+				</dl>
+				<details className={s.full}>
+					<summary>{t("full")}</summary>
+					<dl>
+						<div>
+							<dt>{t("name")}</dt>
+							<dd>{r.name}</dd>
+						</div>
+						<div>
+							<dt>{t("image")}</dt>
+							<dd>{r.image}</dd>
+						</div>
+						{imageTag(r.image) && (
+							<div>
+								<dt>{t("tag")}</dt>
+								<dd>{imageTag(r.image)}</dd>
+							</div>
+						)}
+					</dl>
+				</details>
+				{missing.length > 0 && (
+					<p>
+						{missing.join(zh ? "、" : ", ")}
+						{zh ? "未上报" : " unavailable"}
+					</p>
+				)}
+			</section>
+			<Ports row={r} />
+		</>
+	);
+}
+
+function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
+	const { zh, t } = useLabels();
+	const [filter, setFilter] = useState("all");
+	const [selected, setSelected] = useState("");
+	const [columns, setColumns] = useState(1);
+	const root = useRef<HTMLDivElement>(null);
+	const panelId = useId();
+	useLayoutEffect(() => {
+		const el = root.current;
+		if (!el) return;
+		const measure = () =>
+			setColumns(el.clientWidth >= 754 ? 3 : el.clientWidth >= 540 ? 2 : 1);
+		const observer = new ResizeObserver(measure);
+		measure();
+		observer.observe(el);
+		return () => observer.disconnect();
+	}, []);
+	const duration = (row: Row) => {
+		const s = now ? elapsed(row, now) : null;
+		if (s === null) return null;
+		const d = Math.floor(s / 86400),
+			h = Math.floor((s % 86400) / 3600),
+			m = Math.floor((s % 3600) / 60);
+		const parts = [
+			d && (zh ? `${d} 天` : `${d}d`),
+			h && (zh ? `${h} 小时` : `${h}h`),
+			!d && m && (zh ? `${m} 分钟` : `${m}m`),
+			s < 60 && (zh ? `${s} 秒` : `${s}s`),
+		];
+		return `${t("duration")} ${parts.filter(Boolean).join(" ")}`;
+	};
+
+	const groups: Record<string, Row[]> = {
+		all: rows,
+		running: rows.filter((r) => r.state === "running"),
+		exited: rows.filter((r) => r.state === "exited"),
+		issues: rows.filter(issue),
+	};
+	const visible = groups[filter];
+	const compact =
+		columns === 1 || !visible.some((r) => now && elapsed(r, now) !== null);
+	const lines: Row[][] = [];
+	for (let i = 0; i < visible.length; ) {
+		const size = columns === 3 && visible.length - i === 4 ? 2 : columns;
+		lines.push(visible.slice(i, i + size));
+		i += size;
+	}
+	return (
+		<div
+			ref={root}
+			className={s.list}
+			data-columns={columns}
+			data-compact={compact}
+		>
+			<div className={s.filters}>
+				{Object.entries(groups).map(([key, group]) => (
+					<button
+						type="button"
+						key={key}
+						data-tone={key === "issues" && group.length ? "red" : ""}
+						aria-pressed={filter === key}
+						onClick={() => {
+							setFilter(key);
+							setSelected("");
+						}}
+					>
+						{t(key)} <span>{group.length}</span>
+					</button>
+				))}
+			</div>
+			{visible.length === 0 && (
+				<p className="py-8 text-center text-sm text-muted-foreground">
+					{t("noMatch")}
+				</p>
+			)}
+			{lines.map((line) => {
+				const active = line.find((r) => r.id === selected);
+				return (
+					<div key={line[0].id} className={s.line} data-length={line.length}>
+						{line.map((r) => {
+							const expanded = active === r;
+							const status = cardStatus(r);
+							const uptime = duration(r);
+							const runtime = uptime && (
+								<span className={s.runtime}>
+									<Clock3 size={13} aria-hidden />
+									{uptime}
+								</span>
+							);
+							return (
+								<button
+									type="button"
+									key={r.id}
+									className={s.item}
+									aria-expanded={expanded}
+									aria-controls={expanded ? panelId : undefined}
+									onClick={() => setSelected(expanded ? "" : r.id)}
+								>
+									<span className={s.title} title={r.name}>
+										{r.name}
+									</span>
+									<span
+										className={s.state}
+										data-tone={
+											issue(r)
+												? "red"
+												: status === "running"
+													? "green"
+													: status === "starting"
+														? "amber"
+														: "grey"
+										}
+									>
+										<i />
+										{t(status)}
+									</span>
+									<span className={s.meta}>
+										<span className={s.image} title={r.image}>
+											{r.image}
+										</span>
+										{compact && runtime}
+									</span>
+									{compact ? (
+										<ChevronDown className={s.chevron} size={16} aria-hidden />
+									) : (
+										<span className={s.sub}>
+											{runtime ?? (
+												<>
+													<Network size={13} aria-hidden />
+													<span>
+														{r.network_mode || t(r.network ?? "missing")}
+													</span>
+												</>
+											)}
+											<ChevronDown size={16} aria-hidden />
+										</span>
+									)}
+								</button>
+							);
+						})}
+						{active && (
+							<Card
+								id={panelId}
+								key={`${active.id}-panel`}
+								className={s.panel}
+								role="region"
+								aria-label={active.name}
+							>
+								<Panel row={active} now={now} compact={compact} />
+							</Card>
+						)}
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
+export default function Containers(scope: Scope) {
+	const { t } = useLabels();
 	const { view, retry } = useSnapshot(scope);
+	const ready = view?.status === "ready";
+	if (ready && view.summary) return <Overview counts={view.summary} />;
 	const rows = [...(view?.containers ?? [])].sort(
 		(a, b) =>
 			Number(issue(b)) - Number(issue(a)) || a.name.localeCompare(b.name),
 	);
-	const ready = view?.status === "ready";
-	// The panel clock is refreshed by the existing inventory request.
-	const now = view?.server_time ?? Math.floor(Date.now() / 1000);
-	const date = (value?: number) =>
-		value && value > 0 && value <= now
-			? new Date(value * 1000).toLocaleString(i18n.language.replace("_", "-"), {
-					hour12: false,
-				})
-			: t("unknown");
-	const duration = (row: Row) => {
-		const s = view?.server_time ? elapsed(row, now) : null;
-		if (s === null) return t("unknown");
-		const d = Math.floor(s / 86400),
-			h = Math.floor((s % 86400) / 3600),
-			m = Math.floor((s % 3600) / 60);
-		if (zh)
-			return (
-				(d ? `${d} 天 ` : "") +
-				(h ? `${h} 小时 ` : "") +
-				(s >= 60 ? `${m} 分钟` : `${s} 秒`)
-			);
-		return (
-			(d ? `${d}d ` : "") + (h ? `${h}h ` : "") + (s >= 60 ? `${m}m` : `${s}s`)
-		);
-	};
-
-	function signal(row: Row) {
-		const status = cardStatus(row);
-		const color = issue(row)
-			? "text-rose-600 dark:text-rose-300 [&>span]:bg-rose-500"
-			: status === "running"
-				? "text-green-700 dark:text-green-300 [&>span]:bg-green-500"
-				: status === "starting"
-					? "text-amber-700 dark:text-amber-300 [&>span]:bg-amber-400"
-					: "text-muted-foreground [&>span]:bg-stone-400";
-		return (
-			<span
-				className={`inline-flex items-center gap-[5px] whitespace-nowrap text-xs ${color}`}
-			>
-				<span aria-hidden="true" className="size-[7px] rounded-full" />
-				{t(status)}
-			</span>
-		);
-	}
-	if (ready && view?.summary)
-		return (
-			<div className="flex flex-wrap justify-center gap-5 py-6">
-				{["total", "running", "exited", "issues"].map((k, i) => (
-					<div className="rounded-xl border px-5 py-3 text-center" key={k}>
-						<div className="text-xs text-muted-foreground">{t(k)}</div>
-						<strong>{view.summary?.[i]}</strong>
-					</div>
-				))}
-			</div>
-		);
 	return (
-		<section
-			className="[container-type:inline-size] pb-2"
-			aria-label={t("name")}
-		>
-			{!rows.length && (
+		<section aria-label={t("name")}>
+			{ready && rows.length ? (
+				<Inventory rows={rows} now={view.server_time} />
+			) : (
 				<div
 					role="status"
 					className="py-10 text-center text-sm text-muted-foreground"
@@ -139,110 +558,6 @@ export default function Containers(scope: Scope) {
 					)}
 				</div>
 			)}
-			<div className={styles.cards}>
-				{rows.map((r) => {
-					const health = healthCheck(r.health);
-					return (
-						<details
-							key={r.id}
-							className="group min-w-0 overflow-hidden rounded-2xl border border-stone-200 bg-card text-card-foreground shadow-[0_2px_5px_#26201a08] dark:border-stone-800 dark:shadow-none"
-						>
-							<summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 px-[18px] pt-4 pb-3.5 transition-colors hover:bg-stone-500/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open:bg-stone-500/5 [&::-webkit-details-marker]:hidden">
-								<span
-									title={r.name}
-									className="truncate text-[15px] leading-[21px] font-semibold group-open:whitespace-normal group-open:break-all"
-								>
-									{r.name}
-								</span>
-								<span className="flex flex-col items-end gap-0.5">
-									{signal(r)}
-									{view?.server_time && elapsed(r, now) !== null && (
-										<span className="text-xs text-muted-foreground tabular-nums group-open:hidden">
-											{duration(r)}
-										</span>
-									)}
-								</span>
-								<span
-									title={r.image}
-									className="col-span-2 col-start-1 row-start-2 truncate pr-6 font-sans text-xs leading-[18px] tracking-[0.01em] text-muted-foreground group-open:whitespace-normal group-open:break-all"
-								>
-									{r.image}
-								</span>
-								<ChevronDown
-									aria-hidden="true"
-									className="col-start-2 row-start-2 size-4 justify-self-end text-muted-foreground opacity-70 transition-transform group-open:rotate-180"
-								/>
-							</summary>
-							<dl className="grid grid-cols-1 gap-3 border-t border-stone-500/15 px-[18px] py-3.5 text-xs">
-								{[
-									[t("state"), t(lifecycle(r.state))],
-									[
-										t(
-											r.state !== "running" && r.health
-												? "lastHealth"
-												: "health",
-										),
-										t(
-											!r.health
-												? "noHealth"
-												: health === "starting"
-													? "checking"
-													: health,
-										),
-									],
-									[t("tag"), imageTag(r.image)],
-									[t("network"), r.network_mode || t(r.network ?? "missing")],
-									[
-										t("bindings"),
-										r.ports === "limit"
-											? t("limit")
-											: r.ports
-													?.map(
-														(b) =>
-															(b.PublicPort
-																? (b.IP?.includes(":")
-																		? "[" + b.IP + "]"
-																		: b.IP || t("missing")) +
-																	":" +
-																	b.PublicPort +
-																	" → "
-																: t("exposed") + " ") +
-															b.PrivatePort +
-															"/" +
-															b.Type,
-													)
-													.join(" · ") || (r.ports ? t("none") : t("missing")),
-									],
-									[
-										t("published"),
-										r.published === "limit"
-											? t("limit")
-											: r.published === undefined
-												? t("missing")
-												: zh
-													? r.published + " 条"
-													: r.published,
-									],
-									[t("born"), date(r.created)],
-									[
-										t("start"),
-										view?.server_time && elapsed(r, now) !== null
-											? date(r.started)
-											: t("unknown"),
-									],
-									[t("duration"), duration(r)],
-									["ID", r.id],
-								].map(([label, value]) => (
-									<div className="min-w-0" key={label}>
-										<dt className="text-muted-foreground">{label}</dt>
-										<dd className="mt-1 break-all">{value || t("unknown")}</dd>
-									</div>
-								))}
-							</dl>
-						</details>
-					);
-				})}
-			</div>
 		</section>
 	);
 }
