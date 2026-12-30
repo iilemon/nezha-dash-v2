@@ -202,7 +202,9 @@ export default function Containers(scope: Scope) {
 										].map(([label, value]) => (
 											<div
 												key={label}
-												className={label === "ID" ? "sm:col-span-2 md:col-span-3" : ""}
+												className={
+													label === "ID" ? "sm:col-span-2 md:col-span-3" : ""
+												}
 											>
 												<dt className="text-xs text-muted-foreground">
 													{label}
