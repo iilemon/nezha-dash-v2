@@ -97,6 +97,7 @@ export function useDockerTab(
 		setGrant("");
 		if (!key || !id) return;
 		let req: AbortController | undefined;
+		let granted = false;
 		const probe = async () => {
 			if (document.hidden) return;
 			req?.abort();
@@ -114,12 +115,15 @@ export function useDockerTab(
 					!task.signal.aborted &&
 					r.success &&
 					["ready", "stale", "error"].includes(r.data.status)
-				)
+				) {
+					granted = true;
 					setGrant(key);
+				}
 			} catch {
 				/* Old panels and unavailable nodes have no entry. */
 			} finally {
 				clearTimeout(timer);
+				if (req === task) req = undefined;
 			}
 		};
 		const channel =
@@ -127,6 +131,7 @@ export function useDockerTab(
 				? new BroadcastChannel("nezha-docker-scope")
 				: null;
 		const reset = () => {
+			granted = false;
 			req?.abort();
 			req = undefined;
 			setGrant("");
@@ -139,14 +144,16 @@ export function useDockerTab(
 		window.addEventListener("pageshow", restore);
 		void probe();
 		const visible = () => {
-			if (!document.hidden && !req) void probe();
+			if (!document.hidden && !granted && !req) void probe();
 		};
 		document.addEventListener("visibilitychange", visible);
+		window.addEventListener("online", visible);
 		return () => {
 			channel?.close();
 			window.removeEventListener("pagehide", reset);
 			window.removeEventListener("pageshow", restore);
 			document.removeEventListener("visibilitychange", visible);
+			window.removeEventListener("online", visible);
 			req?.abort();
 			req = undefined;
 		};
