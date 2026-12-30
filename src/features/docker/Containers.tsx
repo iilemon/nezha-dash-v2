@@ -74,7 +74,8 @@ export default function Containers(scope: Scope) {
 			color: "text-rose-500",
 		},
 	];
-	const now = Math.floor(Date.now() / 1000);
+	// The panel clock is refreshed by the existing inventory request.
+	const now = view?.server_time ?? Math.floor(Date.now() / 1000);
 	const date = (value?: number) =>
 		value && value > 0 && value <= now
 			? new Date(value * 1000).toLocaleString(i18n.language.replace("_", "-"), {
@@ -82,7 +83,7 @@ export default function Containers(scope: Scope) {
 				})
 			: t("unknown");
 	const duration = (row: Row) => {
-		const s = elapsed(row, now);
+		const s = view?.server_time ? elapsed(row, now) : null;
 		if (s === null) return t("unknown");
 		const d = Math.floor(s / 86400),
 			h = Math.floor((s % 86400) / 3600),
@@ -196,7 +197,12 @@ export default function Containers(scope: Scope) {
 											[t("image"), r.image],
 											[t("tag"), imageTag(r.image)],
 											[t("born"), date(r.created)],
-											[t("start"), date(r.started)],
+											[
+												t("start"),
+												view?.server_time && elapsed(r, now) !== null
+													? date(r.started)
+													: t("unknown"),
+											],
 											[t("duration"), duration(r)],
 											["ID", r.id],
 										].map(([label, value]) => (

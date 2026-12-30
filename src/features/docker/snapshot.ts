@@ -12,6 +12,10 @@ export type Row = {
 	started?: number;
 };
 type View = {
+	server_time?: number;
+	base?: string;
+	removed?: string[];
+	edits?: Record<string, [string, string, string]>;
 	status: string;
 	version?: string;
 	unchanged?: boolean;
@@ -33,12 +37,114 @@ export function imageTag(ref: string) {
 export function elapsed(r: Row, now: number) {
 	if (
 		r.state !== "running" ||
+		!Number.isSafeInteger(now) ||
 		!r.started ||
+		!Number.isSafeInteger(r.started) ||
 		r.started < Math.max(1, r.created ?? 0) ||
 		r.started > now
 	)
 		return null;
 	return Math.floor(now - r.started);
+}
+// References are local to the incoming vector. Build a fresh value so a
+// rejected operation can never partially modify the last accepted page.
+export function mergeSnapshot(old: View | undefined, v: View): View {
+	const fail = (): never => {
+		throw new Error("Invalid container snapshot");
+	};
+	if (v.unchanged) {
+		if (
+			!old?.version ||
+			old.version !== v.version ||
+			v.base ||
+			v.edits ||
+			v.removed ||
+			v.containers ||
+			!old.containers
+		)
+			return fail();
+		return { ...v, containers: old.containers };
+	}
+	if (v.base) {
+		if (
+			!old?.containers ||
+			old.version !== v.base ||
+			!v.version ||
+			v.version === v.base
+		)
+			return fail();
+	} else if (!Array.isArray(v.containers) || v.removed || v.edits)
+		return fail();
+	const incoming = v.containers ?? [];
+	const edits = Object.entries(v.edits ?? {});
+	if (
+		!Array.isArray(incoming) ||
+		incoming.length > 512 ||
+		edits.length > 512 ||
+		(v.removed?.length ?? 0) > 512
+	)
+		return fail();
+	const rows = new Map((v.base ? old?.containers : [])?.map((r) => [r.id, r]));
+	const touched = new Set<string>();
+	function once(id: string) {
+		if (!id || touched.has(id)) return fail();
+		touched.add(id);
+	}
+	for (const id of v.removed ?? []) {
+		once(id);
+		if (!rows.delete(id)) return fail();
+	}
+	for (const [id, edit] of edits) {
+		once(id);
+		const r = rows.get(id);
+		if (
+			!r ||
+			!Array.isArray(edit) ||
+			edit.length !== 3 ||
+			edit.some((x) => typeof x !== "string") ||
+			!edit[0] ||
+			!edit[1]
+		)
+			return fail();
+		rows.set(id, {
+			...r,
+			name: edit[0],
+			state: edit[1],
+			health: edit[2] || undefined,
+		});
+	}
+	const images: string[] = [];
+	for (const row of incoming) {
+		once(row.id);
+		let image = row.image;
+		if (!row.name || !row.state || !image) return fail();
+		if (image.startsWith("^")) {
+			const i = Number(image.slice(1));
+			if (
+				!Number.isInteger(i) ||
+				i < 0 ||
+				i >= images.length ||
+				image !== `^${i}`
+			)
+				return fail();
+			image = images[i];
+		}
+		images.push(image);
+		rows.set(row.id, { ...row, image });
+	}
+	const containers = Array.from(rows.values());
+	if (
+		rows.size > 512 ||
+		new Set(containers.map((r) => r.name)).size !== rows.size
+	)
+		return fail();
+	return {
+		status: v.status,
+		version: v.version,
+		updated_at: v.updated_at,
+		server_time: v.server_time,
+		containers,
+	};
 }
 export function useSnapshot({ id, user, revoke }: Scope) {
 	const [view, setView] = useState<View>();
@@ -64,10 +170,10 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 			pending = task;
 			const timeout = setTimeout(() => task.abort(), 10000);
 			try {
-				const { success, data } = await read<View>(
-					{ id, user, revoke },
-					`version=${encodeURIComponent(cache?.version ?? "")}`,
-					task.signal,
+				const request = (query: string) =>
+					read<View>({ id, user, revoke }, query, task.signal);
+				const { success, data } = await request(
+					`patch=1&version=${encodeURIComponent(cache?.version ?? "")}`,
 				);
 				if (pending !== task) return;
 				if (!success || !data || task.signal.aborted) throw new Error();
@@ -88,12 +194,23 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 							: "failed",
 					});
 				} else {
-					const rows =
-						data.unchanged && data.version === cache?.version
-							? cache?.containers
-							: data.containers;
-					if (!Array.isArray(rows) || rows.length > 512) throw new Error();
-					cache = { ...data, containers: rows };
+					try {
+						cache = mergeSnapshot(cache, data);
+					} catch {
+						// Only protocol failures get one plain GET. Never retry authorization failures.
+						if (!cache && !data.base && !data.unchanged) throw new Error();
+						cache = undefined;
+						setView(undefined);
+						const full = await request("");
+						if (pending !== task) return;
+						if (
+							!full.success ||
+							task.signal.aborted ||
+							full.data.status !== "ready"
+						)
+							throw new Error();
+						cache = mergeSnapshot(undefined, full.data);
+					}
 					setView(cache);
 				}
 			} catch (error) {
@@ -114,11 +231,21 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 		}
 		void refresh();
 		document.addEventListener("visibilitychange", refresh);
-		window.addEventListener("pagehide", cancel);
+		const hide = () => {
+			cancel();
+			cache = undefined;
+			setView(undefined);
+		};
+		const restore = (event: PageTransitionEvent) => {
+			if (event.persisted && !pending) void refresh();
+		};
+		window.addEventListener("pagehide", hide);
+		window.addEventListener("pageshow", restore);
 		return () => {
 			cancel();
 			document.removeEventListener("visibilitychange", refresh);
-			window.removeEventListener("pagehide", cancel);
+			window.removeEventListener("pagehide", hide);
+			window.removeEventListener("pageshow", restore);
 		};
 	}, [id, user, revoke, attempt]);
 	return {
