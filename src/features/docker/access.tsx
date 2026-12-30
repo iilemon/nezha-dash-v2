@@ -1,0 +1,136 @@
+import { QueryClientContext } from "@tanstack/react-query";
+import i18n from "i18next";
+import {
+	useCallback,
+	useContext,
+	useEffect,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import RetryableLazy from "@/components/RetryableLazy";
+import { requestJson } from "@/lib/http";
+import type { LoginUserResponse } from "@/types/nezha-api";
+
+const load = () => import("./Containers");
+export const dock = "Containers";
+function register() {
+	for (const [lang, label] of [
+		["zh-CN", "容器"],
+		["zh-TW", "容器"],
+		["en-US", "Containers"],
+	])
+		i18n.addResource(lang, "translation", "tabSwitch.Containers", label);
+}
+if (i18n.isInitialized) register();
+else i18n.on("initialized", register);
+
+export type Scope = { id: string; user: string; revoke: () => void };
+export function read<T>(scope: Scope, query: string, signal: AbortSignal) {
+	return requestJson<{ success: boolean; data: T }>(
+		`/api/v1/server/${scope.id}/containers/tab?${query}`,
+		{
+			signal,
+			cache: "no-store",
+			credentials: "same-origin",
+			redirect: "error",
+			headers: { "X-Nezha-User": scope.user },
+		},
+	);
+}
+type Setting = {
+	data: {
+		config: {
+			enable_docker_user_tab?: boolean;
+			enable_docker_discovery?: boolean;
+		};
+	};
+};
+
+// Observe existing queries without creating an observer that refetches either one.
+export function useDockerTab(
+	id: string | undefined,
+	current: string,
+	select: (tab: string) => void,
+) {
+	const cache = useContext(QueryClientContext)?.getQueryCache();
+	const subscribe = useCallback(
+		(notify: () => void) => cache?.subscribe(notify) ?? (() => {}),
+		[cache],
+	);
+	const key = useSyncExternalStore(subscribe, () => {
+		if (!cache || !id || !/^[1-9]\d*$/.test(id)) return "";
+		const setting = cache.find<Setting>({ queryKey: ["setting"] })?.state;
+		const auth = cache.find<LoginUserResponse>({
+			queryKey: ["login-user"],
+		})?.state;
+		const config = setting?.data?.data?.config;
+		const user = auth?.data?.data?.id;
+		if (
+			!user ||
+			auth?.status !== "success" ||
+			setting?.status !== "success" ||
+			!config?.enable_docker_discovery ||
+			!config.enable_docker_user_tab
+		)
+			return "";
+		return `${user}/${id}`;
+	});
+	const [grant, setGrant] = useState("");
+	const active = !!key && key === grant;
+	const revoke = useCallback(() => setGrant(""), []);
+	useEffect(() => {
+		if (current === dock && !active) select("Detail");
+	}, [active, current, select]);
+	useEffect(() => {
+		setGrant("");
+		if (!key || !id) return;
+		let req: AbortController | undefined;
+		const probe = async () => {
+			if (document.hidden) return;
+			req?.abort();
+			const task = new AbortController();
+			req = task;
+			const timer = setTimeout(() => task.abort(), 10000);
+			try {
+				const r = await read<{ status: string }>(
+					{ id, user: key.split("/")[0], revoke },
+					"probe=1",
+					task.signal,
+				);
+				if (
+					req === task &&
+					!task.signal.aborted &&
+					r.success &&
+					["ready", "stale", "error"].includes(r.data.status)
+				)
+					setGrant(key);
+			} catch {
+				/* Old panels and unavailable nodes have no entry. */
+			} finally {
+				clearTimeout(timer);
+			}
+		};
+		void probe();
+		const visible = () => {
+			if (!document.hidden && !req) void probe();
+		};
+		document.addEventListener("visibilitychange", visible);
+		return () => {
+			document.removeEventListener("visibilitychange", visible);
+			req?.abort();
+			req = undefined;
+		};
+	}, [key, id, revoke]);
+	return active && id ? { id, user: key.split("/")[0], revoke } : null;
+}
+
+export function DockerSection({ scope }: { scope: Scope }) {
+	return (
+		<RetryableLazy
+			load={load}
+			componentProps={scope}
+			fallback={<div role="status">…</div>}
+			resetKey={scope.id}
+		/>
+	);
+}
