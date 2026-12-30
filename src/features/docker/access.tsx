@@ -40,8 +40,7 @@ export function read<T>(scope: Scope, query: string, signal: AbortSignal) {
 type Setting = {
 	data: {
 		config: {
-			enable_docker_user_tab?: boolean;
-			enable_docker_discovery?: boolean;
+			docker_visibility?: string;
 		};
 	};
 };
@@ -64,16 +63,14 @@ export function useDockerTab(
 			queryKey: ["login-user"],
 		})?.state;
 		const config = setting?.data?.data?.config;
-		const user = auth?.data?.data?.id;
+		const user = auth?.status === "success" ? auth.data?.data?.id : undefined;
+		const mode = config?.docker_visibility;
 		if (
-			!user ||
-			auth?.status !== "success" ||
 			setting?.status !== "success" ||
-			!config?.enable_docker_discovery ||
-			!config.enable_docker_user_tab
+			!(mode === "public" || (mode === "authorized" && user))
 		)
 			return "";
-		return `${user}/${id}`;
+		return `${user || 0}/${id}/${mode}`;
 	});
 	const [grant, setGrant] = useState("");
 	const active = !!key && key === grant;
@@ -130,6 +127,7 @@ export function DockerSection({ scope }: { scope: Scope }) {
 			load={load}
 			componentProps={scope}
 			fallback={<div role="status">…</div>}
+			key={scope.user + "/" + scope.id}
 			resetKey={scope.id}
 		/>
 	);

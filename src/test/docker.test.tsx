@@ -17,20 +17,27 @@ describe("read-only user inventory", () => {
 		state: "running",
 		created: 100,
 	};
-	it("keeps only safe network summaries through replacements", () => {
+	it("discards authorized details on public projection or replacement", () => {
 		const privateRow = {
 			...row,
 			network: "custom",
 			published: "2",
 			network_mode: "private-net",
-			ports: [{ IP: "192.0.2.1", PublicPort: 8080 }],
+			ports: [
+				{ IP: "192.0.2.1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" },
+			],
 		};
 		const base = mergeSnapshot(undefined, {
 			status: "ready",
 			version: "v1",
 			containers: [privateRow],
 		});
-		expect(JSON.stringify(base)).not.toMatch(/private-net|192\.0|8080/);
+		expect(base.containers?.[0]?.network_mode).toBe("private-net");
+		expect(
+			JSON.stringify(
+				mergeSnapshot(base, { status: "ready", summary: [1, 1, 0, 0] }),
+			),
+		).not.toMatch(/private-net|192\.0|8080/);
 		expect(base.containers?.[0]?.published).toBe("2");
 		for (const published of ["0", "limit", undefined, "8080"]) {
 			const next = mergeSnapshot(base, {

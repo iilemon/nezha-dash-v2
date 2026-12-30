@@ -34,6 +34,10 @@ const messages: Record<string, [string, string]> = {
 	health: ["健康检查", "Health"],
 	network: ["网络模式", "Network mode"],
 	published: ["已发布映射", "Published bindings"],
+	total: ["总数", "Total"],
+	issues: ["异常", "Issues"],
+	bindings: ["端口映射", "Port bindings"],
+	exposed: ["仅声明", "Exposed only"],
 	custom: ["自定义网络", "Custom network"],
 	shared: ["共享容器网络", "Shared container network"],
 	host: ["主机网络", "Host"],
@@ -106,6 +110,17 @@ export default function Containers(scope: Scope) {
 			</span>
 		);
 	}
+	if (ready && view?.summary)
+		return (
+			<div className="flex flex-wrap justify-center gap-5 py-6">
+				{["total", "running", "exited", "issues"].map((k, i) => (
+					<div className="rounded-xl border px-5 py-3 text-center" key={k}>
+						<div className="text-xs text-muted-foreground">{t(k)}</div>
+						<strong>{view.summary?.[i]}</strong>
+					</div>
+				))}
+			</div>
+		);
 	return (
 		<section
 			className="[container-type:inline-size] pb-2"
@@ -169,7 +184,28 @@ export default function Containers(scope: Scope) {
 										),
 									],
 									[t("tag"), imageTag(r.image)],
-									[t("network"), t(r.network ?? "missing")],
+									[t("network"), r.network_mode || t(r.network ?? "missing")],
+									[
+										t("bindings"),
+										r.ports === "limit"
+											? t("limit")
+											: r.ports
+													?.map(
+														(b) =>
+															(b.PublicPort
+																? (b.IP?.includes(":")
+																		? "[" + b.IP + "]"
+																		: b.IP || t("missing")) +
+																	":" +
+																	b.PublicPort +
+																	" → "
+																: t("exposed") + " ") +
+															b.PrivatePort +
+															"/" +
+															b.Type,
+													)
+													.join(" · ") || (r.ports ? t("none") : t("missing")),
+									],
 									[
 										t("published"),
 										r.published === "limit"

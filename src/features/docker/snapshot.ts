@@ -8,12 +8,22 @@ export type Row = {
 	image: string;
 	health?: string;
 	network?: string;
+	network_mode?: string;
+	ports?:
+		| "limit"
+		| Array<{
+				IP?: string;
+				PublicPort?: number;
+				PrivatePort: number;
+				Type: string;
+		  }>;
 	published?: string;
 	state: string;
 	created?: number;
 	started?: number;
 };
 type View = {
+	summary?: number[];
 	server_time?: number;
 	base?: string;
 	removed?: string[];
@@ -85,6 +95,15 @@ export function mergeSnapshot(old: View | undefined, v: View): View {
 	const fail = (): never => {
 		throw new Error("Invalid container snapshot");
 	};
+	if (v.summary) {
+		if (
+			!Array.isArray(v.summary) ||
+			v.summary.length !== 4 ||
+			!v.summary.every((x) => Number.isInteger(x) && x >= 0 && x <= 512)
+		)
+			return fail();
+		return { status: v.status, summary: v.summary };
+	}
 	if (v.unchanged) {
 		if (
 			!old?.version ||
@@ -174,6 +193,8 @@ export function mergeSnapshot(old: View | undefined, v: View): View {
 			health,
 			created,
 			started,
+			network_mode: row.network_mode,
+			ports: row.ports,
 			network:
 				network &&
 				["host", "none", "bridge", "custom", "shared", "default"].includes(
