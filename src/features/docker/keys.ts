@@ -56,7 +56,7 @@ function expand(
 	const out: Record<string, unknown> = {};
 	for (const [k, v] of Object.entries(raw)) {
 		const name = short
-			? Object.hasOwn(keys, k)
+			? Object.prototype.propertyIsEnumerable.call(keys, k)
 				? keys[k]
 				: undefined
 			: k.length > 1 && k !== "__proto__"
