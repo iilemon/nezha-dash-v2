@@ -46,7 +46,7 @@ function expand(
 	const out: Record<string, unknown> = {};
 	for (const [k, v] of Object.entries(raw)) {
 		const name = short
-			? Object.hasOwn(keys, k)
+			? Object.keys(keys).includes(k)
 				? keys[k]
 				: undefined
 			: k.length > 1 && k !== "__proto__"
