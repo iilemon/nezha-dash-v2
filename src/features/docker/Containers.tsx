@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Scope } from "./access";
+import styles from "./cards.module.css";
 import {
 	cardStatus,
 	elapsed,
@@ -97,7 +98,7 @@ export default function Containers(scope: Scope) {
 	}
 	return (
 		<section
-			className="flex flex-wrap items-start justify-center gap-2.5 px-[3px] pb-2 min-[801px]:gap-3.5 min-[801px]:px-3"
+			className="[container-type:inline-size] pb-2"
 			aria-label={t("name")}
 		>
 			{!rows.length && (
@@ -113,67 +114,71 @@ export default function Containers(scope: Scope) {
 					)}
 				</div>
 			)}
-			{rows.map((r) => {
-				const health = healthCheck(r.health);
-				return (
-					<details
-						key={r.id}
-						className="group min-w-0 w-full max-w-[350px] overflow-hidden rounded-2xl border border-stone-200 bg-card text-card-foreground shadow-[0_2px_5px_#26201a08] min-[801px]:w-[clamp(242px,28%,290px)] dark:border-stone-800 dark:shadow-none"
-					>
-						<summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 px-[18px] pt-4 pb-3.5 transition-colors hover:bg-stone-500/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open:bg-stone-500/5 [&::-webkit-details-marker]:hidden">
-							<span
-								title={r.name}
-								className="truncate text-[15px] leading-[21px] font-semibold group-open:whitespace-normal group-open:break-all"
-							>
-								{r.name}
-							</span>
-							{signal(r)}
-							<span
-								title={r.image}
-								className="col-span-2 col-start-1 row-start-2 truncate pr-6 font-sans text-xs leading-[18px] tracking-[0.01em] text-muted-foreground group-open:whitespace-normal group-open:break-all"
-							>
-								{r.image}
-							</span>
-							<ChevronDown
-								aria-hidden="true"
-								className="col-start-2 row-start-2 size-4 justify-self-end text-muted-foreground opacity-70 transition-transform group-open:rotate-180"
-							/>
-						</summary>
-						<dl className="grid grid-cols-1 gap-3 border-t border-stone-500/15 px-[18px] py-3.5 text-xs">
-							{[
-								[t("state"), t(lifecycle(r.state))],
-								[
-									t(
-										r.state !== "running" && r.health ? "lastHealth" : "health",
-									),
-									t(
-										!r.health
-											? "noHealth"
-											: health === "starting"
-												? "checking"
-												: health,
-									),
-								],
-								[t("tag"), imageTag(r.image)],
-								[t("born"), date(r.created)],
-								[
-									t("start"),
-									view?.server_time && elapsed(r, now) !== null
-										? date(r.started)
-										: t("unknown"),
-								],
-								[t("duration"), duration(r)],
-								["ID", r.id],
-							].map(([label, value]) => (
-								<div className="min-w-0" key={label}>
-									<dt className="text-muted-foreground">{label}</dt>
-									<dd className="mt-1 break-all">{value || t("unknown")}</dd>
-								</div>
-							))}
-						</dl>
-					</details>
-				);
-			})}
+			<div className={styles.cards}>
+				{rows.map((r) => {
+					const health = healthCheck(r.health);
+					return (
+						<details
+							key={r.id}
+							className="group min-w-0 overflow-hidden rounded-2xl border border-stone-200 bg-card text-card-foreground shadow-[0_2px_5px_#26201a08] dark:border-stone-800 dark:shadow-none"
+						>
+							<summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 px-[18px] pt-4 pb-3.5 transition-colors hover:bg-stone-500/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open:bg-stone-500/5 [&::-webkit-details-marker]:hidden">
+								<span
+									title={r.name}
+									className="truncate text-[15px] leading-[21px] font-semibold group-open:whitespace-normal group-open:break-all"
+								>
+									{r.name}
+								</span>
+								{signal(r)}
+								<span
+									title={r.image}
+									className="col-span-2 col-start-1 row-start-2 truncate pr-6 font-sans text-xs leading-[18px] tracking-[0.01em] text-muted-foreground group-open:whitespace-normal group-open:break-all"
+								>
+									{r.image}
+								</span>
+								<ChevronDown
+									aria-hidden="true"
+									className="col-start-2 row-start-2 size-4 justify-self-end text-muted-foreground opacity-70 transition-transform group-open:rotate-180"
+								/>
+							</summary>
+							<dl className="grid grid-cols-1 gap-3 border-t border-stone-500/15 px-[18px] py-3.5 text-xs">
+								{[
+									[t("state"), t(lifecycle(r.state))],
+									[
+										t(
+											r.state !== "running" && r.health
+												? "lastHealth"
+												: "health",
+										),
+										t(
+											!r.health
+												? "noHealth"
+												: health === "starting"
+													? "checking"
+													: health,
+										),
+									],
+									[t("tag"), imageTag(r.image)],
+									[t("born"), date(r.created)],
+									[
+										t("start"),
+										view?.server_time && elapsed(r, now) !== null
+											? date(r.started)
+											: t("unknown"),
+									],
+									[t("duration"), duration(r)],
+									["ID", r.id],
+								].map(([label, value]) => (
+									<div className="min-w-0" key={label}>
+										<dt className="text-muted-foreground">{label}</dt>
+										<dd className="mt-1 break-all">{value || t("unknown")}</dd>
+									</div>
+								))}
+							</dl>
+						</details>
+					);
+				})}
+			</div>
 		</section>
 	);
 }

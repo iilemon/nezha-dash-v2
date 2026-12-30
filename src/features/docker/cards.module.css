@@ -1,0 +1,39 @@
+/* Half-card tracks let a short row move in by half a card without
+   stretching it. Keep the same keyed details elements when the grid reflows. */
+.cards {
+	display: grid;
+	justify-content: center;
+	align-items: start;
+	grid-template-columns: minmax(0, 350px);
+	gap: 10px;
+}
+@container (540px <= width < 754px) {
+	.cards {
+		grid-template-columns: repeat(4, minmax(0, 133px));
+		gap: 14px;
+	}
+	.cards > details {
+		grid-column: span 2;
+	}
+	.cards > details:last-child:nth-child(odd) {
+		grid-column: 2 / span 2;
+	}
+}
+@container (width >= 754px) {
+	.cards {
+		grid-template-columns: repeat(6, minmax(0, 133px));
+		gap: 14px;
+	}
+	.cards > details {
+		grid-column: span 2;
+	}
+	.cards > details:only-child {
+		grid-column: 3 / span 2;
+	}
+	/* Center a final pair. For a 3+1 tail, start two centered pairs. */
+	.cards > details:nth-child(3n + 1):nth-last-child(2),
+	.cards > details:nth-child(3n + 1):nth-last-child(4),
+	.cards > details:nth-child(3n):nth-last-child(2) {
+		grid-column: 2 / span 2;
+	}
+}
