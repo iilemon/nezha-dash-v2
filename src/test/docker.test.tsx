@@ -175,6 +175,13 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		changes: [{ id: "i", name: "app", kind: "added", at: 10 }],
 	};
 	expect(inventory(page)).toEqual(long);
+	expect(inventory({ q: "ready", a: 0, c: null, h: null }, true)).toEqual({
+		status: "ready",
+		updated_at: 0,
+		containers: null,
+		changes: null,
+	});
+	expect(() => inventory({ status: "ready", updated_at: 1 }, true)).toThrow();
 	expect(inventory(long)).toEqual(long);
 	expect(() => inventory({ z: [{ i: 1, n: "host", ...page }] })).toThrow();
 	expect(() => inventory({ nodes: [long] })).toThrow();

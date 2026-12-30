@@ -79,7 +79,12 @@ export function inventory<T>(raw: T, anonymous = false): T {
 		return { status: obj.status, summary: counts(obj.summary) } as T;
 	if (
 		anonymous &&
-		Object.keys(obj).some((k) => k !== "status" && obj[k] != null)
+		Object.keys(obj).some(
+			(k) =>
+				k !== "status" &&
+				obj[k] != null &&
+				!(k === "updated_at" && obj[k] === 0),
+		)
 	)
 		throw new Error("Invalid public response");
 	if (Array.isArray(obj.containers))
