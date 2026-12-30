@@ -253,7 +253,14 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 					`patch=1&version=${encodeURIComponent(cache?.version ?? "")}`,
 				);
 				if (pending !== task) return;
-				if (!success || !data || task.signal.aborted) throw new Error();
+				if (!success || !data) {
+					cache = undefined;
+					setView(undefined);
+					cancel();
+					revoke();
+					return;
+				}
+				if (task.signal.aborted) throw new Error();
 				if (
 					data.status === "disabled" ||
 					data.status === "unavailable" ||

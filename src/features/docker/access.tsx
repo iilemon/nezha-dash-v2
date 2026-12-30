@@ -10,6 +10,7 @@ import {
 import RetryableLazy from "@/components/RetryableLazy";
 import { requestJson } from "@/lib/http";
 import type { LoginUserResponse } from "@/types/nezha-api";
+import { inventory } from "./keys";
 
 const load = () => import("./Containers");
 export const dock = "Containers";
@@ -25,9 +26,13 @@ if (i18n.isInitialized) register();
 else i18n.on("initialized", register);
 
 export type Scope = { id: string; user: string; revoke: () => void };
-export function read<T>(scope: Scope, query: string, signal: AbortSignal) {
-	return requestJson<{ success: boolean; data: T }>(
-		`/api/v1/server/${scope.id}/containers/tab?${query}`,
+export async function read<T>(
+	scope: Scope,
+	query: string,
+	signal: AbortSignal,
+) {
+	const r = await requestJson<{ success: boolean; data: T }>(
+		`/api/v1/server/${scope.id}/containers/tab?keys=1&${query}`,
 		{
 			signal,
 			cache: "no-store",
@@ -36,6 +41,16 @@ export function read<T>(scope: Scope, query: string, signal: AbortSignal) {
 			headers: { "X-Nezha-User": scope.user },
 		},
 	);
+	if (!r.success) return r;
+	const data = inventory(r.data);
+	if (
+		scope.user === "0" &&
+		data &&
+		typeof data === "object" &&
+		("version" in data || ("containers" in data && data.containers))
+	)
+		throw new Error("Invalid public response");
+	return { ...r, data };
 }
 type Setting = {
 	data: {
@@ -107,12 +122,30 @@ export function useDockerTab(
 				clearTimeout(timer);
 			}
 		};
+		const channel =
+			typeof BroadcastChannel !== "undefined"
+				? new BroadcastChannel("nezha-docker-scope")
+				: null;
+		const reset = () => {
+			req?.abort();
+			req = undefined;
+			setGrant("");
+		};
+		if (channel) channel.onmessage = reset;
+		window.addEventListener("pagehide", reset);
+		const restore = (e: PageTransitionEvent) => {
+			if (e.persisted) void probe();
+		};
+		window.addEventListener("pageshow", restore);
 		void probe();
 		const visible = () => {
 			if (!document.hidden && !req) void probe();
 		};
 		document.addEventListener("visibilitychange", visible);
 		return () => {
+			channel?.close();
+			window.removeEventListener("pagehide", reset);
+			window.removeEventListener("pageshow", restore);
 			document.removeEventListener("visibilitychange", visible);
 			req?.abort();
 			req = undefined;
