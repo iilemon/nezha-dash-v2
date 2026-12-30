@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+	cardStatus,
 	elapsed,
+	healthCheck,
 	imageTag,
 	issue,
+	lifecycle,
 	mergeSnapshot,
 } from "@/features/docker/snapshot";
 
@@ -24,6 +27,31 @@ describe("read-only user inventory", () => {
 		expect(issue({ ...row, state: "exited" })).toBe(false);
 		expect(issue({ ...row, state: "dead" })).toBe(true);
 		expect(issue({ ...row, health: "unhealthy" })).toBe(true);
+	});
+	it.each([
+		["running", undefined, "running", false],
+		["running", "healthy", "running", false],
+		["running", "starting", "starting", false],
+		["running", "unhealthy", "unhealthy", true],
+		["running", "unexpected", "unknown", false],
+		["restarting", "healthy", "restarting", true],
+		["restarting", "starting", "restarting", true],
+		["exited", "unhealthy", "exited", false],
+		["paused", "unhealthy", "paused", false],
+		["created", "healthy", "created", false],
+		["dead", "healthy", "dead", true],
+		["removing", "starting", "removing", false],
+		["", "healthy", "unknown", false],
+		["healthy", "healthy", "unknown", false],
+	] as const)("shows %s with %s as %s", (state, health, expected, problem) => {
+		const r = { ...row, state, health };
+		expect(cardStatus(r)).toBe(expected);
+		expect(issue(r)).toBe(problem);
+	});
+	it("keeps lifecycle and health domains separate", () => {
+		expect(lifecycle("unhealthy")).toBe("unknown");
+		expect(healthCheck("running")).toBe("unknown");
+		expect(healthCheck()).toBe("unknown");
 	});
 	it("requires a valid observed start", () => {
 		expect(elapsed(row, 300)).toBeNull();

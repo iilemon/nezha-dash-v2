@@ -1,37 +1,36 @@
-import {
-	Box,
-	Boxes,
-	ChevronDown,
-	CircleAlert,
-	CircleCheck,
-	CircleStop,
-	Eye,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Card } from "@/components/ui/card";
 import type { Scope } from "./access";
-import { elapsed, imageTag, issue, type Row, useSnapshot } from "./snapshot";
+import {
+	cardStatus,
+	elapsed,
+	healthCheck,
+	imageTag,
+	issue,
+	lifecycle,
+	type Row,
+	useSnapshot,
+} from "./snapshot";
 
 const messages: Record<string, [string, string]> = {
-	total: ["容器总数", "Total"],
 	running: ["运行中", "Running"],
 	exited: ["已停止", "Stopped"],
-	issues: ["异常", "Issues"],
 	created: ["已创建", "Created"],
 	paused: ["已暂停", "Paused"],
 	restarting: ["重启中", "Restarting"],
 	dead: ["异常退出", "Dead"],
 	removing: ["移除中", "Removing"],
 	healthy: ["健康", "Healthy"],
-	unhealthy: ["不健康", "Unhealthy"],
-	starting: ["检查中", "Starting"],
+	unhealthy: ["健康检查失败", "Health check failed"],
+	starting: ["启动中", "Starting"],
+	checking: ["检查中", "Checking"],
+	noHealth: ["无信息", "No data"],
+	lastHealth: ["上次上报的健康检查", "Last reported health check"],
 	unknown: ["未知", "Unknown"],
 	name: ["容器", "Container"],
-	image: ["镜像", "Image"],
 	tag: ["标签", "Tag"],
-	state: ["状态", "State"],
+	state: ["运行状态", "State"],
 	health: ["健康检查", "Health"],
-	readonly: ["只读", "Read only"],
 	born: ["创建时间", "Created at"],
 	duration: ["运行时长", "Uptime"],
 	start: ["最近启动", "Started at"],
@@ -53,27 +52,6 @@ export default function Containers(scope: Scope) {
 			Number(issue(b)) - Number(issue(a)) || a.name.localeCompare(b.name),
 	);
 	const ready = view?.status === "ready";
-	const metrics = [
-		{ key: "total", value: rows.length, Icon: Boxes, color: "text-stone-500" },
-		{
-			key: "running",
-			value: rows.filter((r) => r.state === "running").length,
-			Icon: CircleCheck,
-			color: "text-emerald-500",
-		},
-		{
-			key: "exited",
-			value: rows.filter((r) => r.state === "exited").length,
-			Icon: CircleStop,
-			color: "text-stone-400",
-		},
-		{
-			key: "issues",
-			value: rows.filter(issue).length,
-			Icon: CircleAlert,
-			color: "text-rose-500",
-		},
-	];
 	// The panel clock is refreshed by the existing inventory request.
 	const now = view?.server_time ?? Math.floor(Date.now() / 1000);
 	const date = (value?: number) =>
@@ -98,135 +76,104 @@ export default function Containers(scope: Scope) {
 			(d ? `${d}d ` : "") + (h ? `${h}h ` : "") + (s >= 60 ? `${m}m` : `${s}s`)
 		);
 	};
-	function badge(value: string) {
-		const color = ["dead", "unhealthy", "restarting"].includes(value)
-			? "text-rose-600 dark:text-rose-400 bg-rose-500/10"
-			: ["running", "healthy"].includes(value)
-				? "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10"
-				: ["paused", "starting"].includes(value)
-					? "text-amber-700 dark:text-amber-400 bg-amber-500/10"
-					: "text-muted-foreground bg-stone-500/10";
+
+	function signal(row: Row) {
+		const status = cardStatus(row);
+		const color = issue(row)
+			? "text-rose-600 dark:text-rose-300 [&>span]:bg-rose-500"
+			: status === "running"
+				? "text-green-700 dark:text-green-300 [&>span]:bg-green-500"
+				: status === "starting"
+					? "text-amber-700 dark:text-amber-300 [&>span]:bg-amber-400"
+					: "text-muted-foreground [&>span]:bg-stone-400";
 		return (
 			<span
-				className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap ${color}`}
+				className={`inline-flex items-center gap-[5px] whitespace-nowrap text-xs ${color}`}
 			>
-				<span className="size-1.5 rounded-full bg-current" />
-				{t(value)}
+				<span aria-hidden="true" className="size-[7px] rounded-full" />
+				{t(status)}
 			</span>
 		);
 	}
-	const grid =
-		"grid grid-cols-[minmax(0,1fr)_auto_14px] md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_110px_112px_14px] gap-x-3 items-center px-4";
 	return (
-		<section className="flex flex-col gap-4" aria-label={t("name")}>
-			{ready && (
-				<Card className="grid grid-cols-4 divide-x py-4">
-					{metrics.map(({ key, value, Icon, color }) => (
-						<div key={key} className="flex flex-col items-center gap-1.5">
-							<span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-								<Icon className={`hidden size-3.5 sm:block ${color}`} />
-								{t(key)}
-							</span>
-							<span
-								className={`text-xl font-semibold tabular-nums ${key === "issues" && value ? "text-rose-500" : ""}`}
-							>
-								{value}
-							</span>
-						</div>
-					))}
-				</Card>
-			)}
-			<Card className="overflow-hidden">
-				<div className="flex items-center justify-between px-4 py-3.5">
-					<h2 className="flex items-center gap-2 text-sm font-semibold">
-						<Boxes className="size-4" />
-						{zh ? "容器列表" : "Containers"}
-					</h2>
-					<span className="flex items-center gap-1 text-xs text-muted-foreground">
-						<Eye className="size-3.5" />
-						{t("readonly")}
-					</span>
+		<section
+			className="flex flex-wrap items-start justify-center gap-2.5 px-[3px] pb-2 min-[801px]:gap-3.5 min-[801px]:px-3"
+			aria-label={t("name")}
+		>
+			{!rows.length && (
+				<div
+					role="status"
+					className="py-10 text-center text-sm text-muted-foreground"
+				>
+					{t(ready ? "empty" : (view?.status ?? "loading"))}
+					{view?.status === "failed" && (
+						<button type="button" onClick={retry} className="ml-3 underline">
+							{t("retry")}
+						</button>
+					)}
 				</div>
-				{!rows.length ? (
-					<div
-						role="status"
-						className="border-t py-10 text-center text-sm text-muted-foreground"
+			)}
+			{rows.map((r) => {
+				const health = healthCheck(r.health);
+				return (
+					<details
+						key={r.id}
+						className="group min-w-0 w-full max-w-[350px] overflow-hidden rounded-2xl border border-stone-200 bg-card text-card-foreground shadow-[0_2px_5px_#26201a08] min-[801px]:w-[clamp(242px,28%,290px)] dark:border-stone-800 dark:shadow-none"
 					>
-						{t(ready ? "empty" : (view?.status ?? "loading"))}
-						{view?.status === "failed" && (
-							<button type="button" onClick={retry} className="ml-3 underline">
-								{t("retry")}
-							</button>
-						)}
-					</div>
-				) : (
-					<>
-						<div
-							className={`${grid} hidden border-y bg-stone-500/5 py-2 text-xs font-medium text-muted-foreground md:grid`}
-						>
-							{["name", "image", "state", "health"].map((k) => (
-								<span key={k}>{t(k)}</span>
+						<summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1.5 px-[18px] pt-4 pb-3.5 transition-colors hover:bg-stone-500/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring group-open:bg-stone-500/5 [&::-webkit-details-marker]:hidden">
+							<span
+								title={r.name}
+								className="truncate text-[15px] leading-[21px] font-semibold group-open:whitespace-normal group-open:break-all"
+							>
+								{r.name}
+							</span>
+							{signal(r)}
+							<span
+								title={r.image}
+								className="col-span-2 col-start-1 row-start-2 truncate pr-6 font-sans text-xs leading-[18px] tracking-[0.01em] text-muted-foreground group-open:whitespace-normal group-open:break-all"
+							>
+								{r.image}
+							</span>
+							<ChevronDown
+								aria-hidden="true"
+								className="col-start-2 row-start-2 size-4 justify-self-end text-muted-foreground opacity-70 transition-transform group-open:rotate-180"
+							/>
+						</summary>
+						<dl className="grid grid-cols-1 gap-3 border-t border-stone-500/15 px-[18px] py-3.5 text-xs">
+							{[
+								[t("state"), t(lifecycle(r.state))],
+								[
+									t(
+										r.state !== "running" && r.health ? "lastHealth" : "health",
+									),
+									t(
+										!r.health
+											? "noHealth"
+											: health === "starting"
+												? "checking"
+												: health,
+									),
+								],
+								[t("tag"), imageTag(r.image)],
+								[t("born"), date(r.created)],
+								[
+									t("start"),
+									view?.server_time && elapsed(r, now) !== null
+										? date(r.started)
+										: t("unknown"),
+								],
+								[t("duration"), duration(r)],
+								["ID", r.id],
+							].map(([label, value]) => (
+								<div className="min-w-0" key={label}>
+									<dt className="text-muted-foreground">{label}</dt>
+									<dd className="mt-1 break-all">{value || t("unknown")}</dd>
+								</div>
 							))}
-						</div>
-						<div className="divide-y">
-							{rows.map((r) => (
-								<details key={r.id} className="group">
-									<summary
-										className={`${grid} cursor-pointer list-none gap-y-1 py-3 text-[13px] hover:bg-stone-500/5 [&::-webkit-details-marker]:hidden`}
-									>
-										<div className="flex min-w-0 items-center gap-2">
-											<Box
-												className={`size-4 shrink-0 ${issue(r) ? "text-rose-500" : "text-muted-foreground"}`}
-											/>
-											<span className="truncate font-semibold">{r.name}</span>
-										</div>
-										<span className="col-start-1 row-start-2 truncate font-mono text-xs text-muted-foreground md:col-start-auto md:row-start-auto">
-											{r.image}
-										</span>
-										<span className="col-start-2 row-start-1 md:col-start-auto md:row-start-auto">
-											{badge(r.state)}
-										</span>
-										<span className="col-start-2 row-start-2 text-xs text-muted-foreground md:col-start-auto md:row-start-auto">
-											{r.health ? badge(r.health) : t("unknown")}
-										</span>
-										<ChevronDown className="col-start-3 row-span-2 row-start-1 size-3.5 text-muted-foreground transition-transform group-open:rotate-180 md:col-start-auto md:row-span-1 md:row-start-auto" />
-									</summary>
-									<dl className="grid gap-x-6 gap-y-3 bg-stone-500/5 p-4 sm:grid-cols-2 md:grid-cols-3">
-										{[
-											[t("name"), r.name],
-											[t("image"), r.image],
-											[t("tag"), imageTag(r.image)],
-											[t("born"), date(r.created)],
-											[
-												t("start"),
-												view?.server_time && elapsed(r, now) !== null
-													? date(r.started)
-													: t("unknown"),
-											],
-											[t("duration"), duration(r)],
-											["ID", r.id],
-										].map(([label, value]) => (
-											<div
-												key={label}
-												className={
-													label === "ID" ? "sm:col-span-2 md:col-span-3" : ""
-												}
-											>
-												<dt className="text-xs text-muted-foreground">
-													{label}
-												</dt>
-												<dd className="mt-1 break-all text-[13px] font-medium">
-													{value || t("unknown")}
-												</dd>
-											</div>
-										))}
-									</dl>
-								</details>
-							))}
-						</div>
-					</>
-				)}
-			</Card>
+						</dl>
+					</details>
+				);
+			})}
 		</section>
 	);
 }

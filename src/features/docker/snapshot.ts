@@ -22,10 +22,41 @@ type View = {
 	updated_at?: number;
 	containers?: Row[] | null;
 };
+export function lifecycle(state: string) {
+	switch (state) {
+		case "running":
+		case "restarting":
+		case "exited":
+		case "paused":
+		case "created":
+		case "dead":
+		case "removing":
+			return state;
+		default:
+			return "unknown";
+	}
+}
+
+export function healthCheck(health?: string) {
+	switch (health) {
+		case "healthy":
+		case "unhealthy":
+		case "starting":
+			return health;
+		default:
+			return "unknown";
+	}
+}
+
+// Health can outlive the running state. Only combine it with a live container.
+export function cardStatus(r: Row) {
+	if (r.state !== "running") return lifecycle(r.state);
+	if (!r.health || r.health === "healthy") return "running";
+	return healthCheck(r.health);
+}
 export function issue(r: Row) {
-	return (
-		r.health === "unhealthy" || r.state === "dead" || r.state === "restarting"
-	);
+	const status = cardStatus(r);
+	return status === "unhealthy" || status === "dead" || status === "restarting";
 }
 export function imageTag(ref: string) {
 	const at = ref.indexOf("@");
