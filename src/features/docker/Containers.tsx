@@ -32,6 +32,16 @@ const messages: Record<string, [string, string]> = {
 	tag: ["标签", "Tag"],
 	state: ["运行状态", "State"],
 	health: ["健康检查", "Health"],
+	network: ["网络模式", "Network mode"],
+	published: ["已发布映射", "Published bindings"],
+	custom: ["自定义网络", "Custom network"],
+	shared: ["共享容器网络", "Shared container network"],
+	host: ["主机网络", "Host"],
+	bridge: ["桥接网络", "Bridge"],
+	default: ["默认网络", "Default"],
+	none: ["无网络", "None"],
+	limit: ["超出上报上限", "Limit exceeded"],
+	missing: ["未上报", "Not reported"],
 	born: ["创建时间", "Created at"],
 	duration: ["运行时长", "Uptime"],
 	start: ["最近启动", "Started at"],
@@ -159,6 +169,17 @@ export default function Containers(scope: Scope) {
 										),
 									],
 									[t("tag"), imageTag(r.image)],
+									[t("network"), t(r.network ?? "missing")],
+									[
+										t("published"),
+										r.published === "limit"
+											? t("limit")
+											: r.published === undefined
+												? t("missing")
+												: zh
+													? r.published + " 条"
+													: r.published,
+									],
 									[t("born"), date(r.created)],
 									[
 										t("start"),

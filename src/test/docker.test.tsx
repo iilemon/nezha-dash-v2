@@ -17,6 +17,34 @@ describe("read-only user inventory", () => {
 		state: "running",
 		created: 100,
 	};
+	it("keeps only safe network summaries through replacements", () => {
+		const privateRow = {
+			...row,
+			network: "custom",
+			published: "2",
+			network_mode: "private-net",
+			ports: [{ IP: "192.0.2.1", PublicPort: 8080 }],
+		};
+		const base = mergeSnapshot(undefined, {
+			status: "ready",
+			version: "v1",
+			containers: [privateRow],
+		});
+		expect(JSON.stringify(base)).not.toMatch(/private-net|192\.0|8080/);
+		expect(base.containers?.[0]?.published).toBe("2");
+		for (const published of ["0", "limit", undefined, "8080"]) {
+			const next = mergeSnapshot(base, {
+				status: "ready",
+				base: "v1",
+				version: "v2",
+				containers: [{ ...row, published, network: "container:hidden" }],
+			});
+			expect(next.containers?.[0]?.network).toBeUndefined();
+			expect(next.containers?.[0]?.published).toBe(
+				published === "8080" ? undefined : published,
+			);
+		}
+	});
 	it("does not infer a tag from a port or digest", () => {
 		expect(imageTag("localhost:5000/nginx")).toBe("");
 		expect(imageTag("app@sha256:abc")).toBe("");

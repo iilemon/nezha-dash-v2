@@ -7,6 +7,8 @@ export type Row = {
 	name: string;
 	image: string;
 	health?: string;
+	network?: string;
+	published?: string;
 	state: string;
 	created?: number;
 	started?: number;
@@ -161,7 +163,30 @@ export function mergeSnapshot(old: View | undefined, v: View): View {
 			image = images[i];
 		}
 		images.push(image);
-		rows.set(row.id, { ...row, image });
+		// Retain only the tab contract, even if the server sends more.
+		const { id, name, state, health, created, started, network, published } =
+			row;
+		rows.set(id, {
+			id,
+			name,
+			image,
+			state,
+			health,
+			created,
+			started,
+			network:
+				network &&
+				["host", "none", "bridge", "custom", "shared", "default"].includes(
+					network,
+				)
+					? network
+					: undefined,
+			published:
+				typeof published === "string" &&
+				/^(?:limit|[0-9]|[1-5][0-9]|6[0-4])$/.test(published)
+					? published
+					: undefined,
+		});
 	}
 	const containers = Array.from(rows.values());
 	if (
