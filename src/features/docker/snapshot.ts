@@ -90,7 +90,12 @@ export function acceptSnapshot(old: View | undefined, v: View): View {
 	if (v.summary !== undefined)
 		return { status: v.status, summary: counts(v.summary) };
 	if (v.unchanged) {
-		if (!old?.version || old.version !== v.version || !old.containers || v.containers)
+		if (
+			!old?.version ||
+			old.version !== v.version ||
+			!old.containers ||
+			v.containers
+		)
 			throw new Error("Invalid inventory version");
 		return { ...v, containers: old.containers };
 	}
@@ -100,8 +105,14 @@ export function acceptSnapshot(old: View | undefined, v: View): View {
 	const ids = new Set<string>();
 	const names = new Set<string>();
 	for (const row of rows) {
-		if (!row.id || !row.name || !row.state || !row.image ||
-			ids.has(row.id) || names.has(row.name))
+		if (
+			!row.id ||
+			!row.name ||
+			!row.state ||
+			!row.image ||
+			ids.has(row.id) ||
+			names.has(row.name)
+		)
 			throw new Error("Invalid container");
 		ids.add(row.id);
 		names.add(row.name);

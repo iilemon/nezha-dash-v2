@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { inventory } from "@/features/docker/keys";
 import {
+	acceptSnapshot,
 	cardStatus,
 	elapsed,
 	healthCheck,
 	imageTag,
 	issue,
 	lifecycle,
-	acceptSnapshot,
 } from "@/features/docker/snapshot";
 
 describe("read-only user inventory", () => {
@@ -34,7 +34,11 @@ describe("read-only user inventory", () => {
 		expect(base.containers?.[0]).toMatchObject(privateRow);
 		const projected = { status: "ready", summary: [1, 1, 0, 0] };
 		expect(acceptSnapshot(base, { ...projected })).toStrictEqual(projected);
-		const next = acceptSnapshot(base, { ...full, version: "b", containers: [row] });
+		const next = acceptSnapshot(base, {
+			...full,
+			version: "b",
+			containers: [row],
+		});
 		expect(next.containers?.[0]?.network_mode).toBeUndefined();
 		expect(next.containers?.[0]?.ports).toBeUndefined();
 	});
@@ -85,8 +89,12 @@ describe("read-only user inventory", () => {
 		expect(acceptSnapshot(base, same).containers).toBe(base.containers);
 		expect(() => acceptSnapshot(undefined, same)).toThrow();
 		expect(() => acceptSnapshot(base, { ...same, version: "b" })).toThrow();
-		expect(() => acceptSnapshot(base, { ...full, containers: [row, row] })).toThrow();
-		expect(acceptSnapshot(base, { ...full, containers: [] }).containers).toEqual([]);
+		expect(() =>
+			acceptSnapshot(base, { ...full, containers: [row, row] }),
+		).toThrow();
+		expect(
+			acceptSnapshot(base, { ...full, containers: [] }).containers,
+		).toEqual([]);
 	});
 });
 

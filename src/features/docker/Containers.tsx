@@ -108,10 +108,18 @@ function Overview({ counts }: { counts: number[] }) {
 			<div className={s.headline}>
 				<Boxes size={19} aria-hidden />
 				<h2 className="text-base font-[550]">{t("overview")}</h2>
-				<span className="ml-auto">{zh ? `共 ${total} 个` : `${total} total`}</span>
+				<span className="ml-auto">
+					{zh ? `共 ${total} 个` : `${total} total`}
+				</span>
 			</div>
 			<div className={s.meter}>
-				<svg className="absolute inset-0 size-full" viewBox="0 0 120 120" fill="none" strokeWidth="7" aria-hidden>
+				<svg
+					className="absolute inset-0 size-full"
+					viewBox="0 0 120 120"
+					fill="none"
+					strokeWidth="7"
+					aria-hidden
+				>
 					{Array.from({ length: segments }, (_, i) => (
 						<circle
 							key={i * step}
@@ -340,7 +348,9 @@ function Panel({
 					</div>
 				</dl>
 				<details className="mt-1.5 wrap-anywhere">
-					<summary className="w-fit cursor-pointer py-1 text-xs text-muted-foreground">{t("full")}</summary>
+					<summary className="w-fit cursor-pointer py-1 text-xs text-muted-foreground">
+						{t("full")}
+					</summary>
 					<dl className="py-2">
 						<div>
 							<dt>{t("name")}</dt>
@@ -468,7 +478,10 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 									aria-controls={expanded ? panelId : undefined}
 									onClick={() => setSelected(expanded ? "" : r.id)}
 								>
-									<span className="truncate text-[15px] leading-[21px] font-semibold" title={r.name}>
+									<span
+										className="truncate text-[15px] leading-[21px] font-semibold"
+										title={r.name}
+									>
 										{r.name}
 									</span>
 									<span
