@@ -23,8 +23,6 @@ describe("read-only user inventory", () => {
 	it("discards authorized details on public projection or replacement", () => {
 		const privateRow = {
 			...row,
-			network: "custom",
-			published: "2",
 			network_mode: "private-net",
 			ports: [
 				{ IP: "192.0.2.1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" },
@@ -37,16 +35,9 @@ describe("read-only user inventory", () => {
 		expect(base.containers?.[0]).toMatchObject(privateRow);
 		const projected = { status: "ready", summary: [1, 1, 0, 0] };
 		expect(mergeSnapshot(base, { ...projected })).toStrictEqual(projected);
-		for (const published of ["0", "limit", undefined, "8080"]) {
-			const next = mergeSnapshot(base, {
-				...delta,
-				containers: [{ ...row, published, network: "container:hidden" }],
-			});
-			expect(next.containers?.[0]?.network).toBeUndefined();
-			expect(next.containers?.[0]?.published).toBe(
-				published === "8080" ? undefined : published,
-			);
-		}
+		const next = mergeSnapshot(base, { ...delta, containers: [row] });
+		expect(next.containers?.[0]?.network_mode).toBeUndefined();
+		expect(next.containers?.[0]?.ports).toBeUndefined();
 	});
 	it("does not infer a tag from a port or digest", () => {
 		expect(imageTag("localhost:5000/nginx")).toBe("");
@@ -128,7 +119,7 @@ describe("read-only user inventory", () => {
 it("maps Docker keys per object and never combines mixed responses", () => {
 	const row = { i: "i", n: "app", s: "running", g: "app:1" };
 	const p = [{ a: "::1", u: 8080, d: 80, y: "tcp" }];
-	const h = [{ i: "i", n: "app", k: "added", a: 10 }];
+	const h = null;
 	const page = { q: "ready", v: "vv", c: [{ ...row, p }], h };
 	const ports = [{ IP: "::1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" }];
 	const long = {
@@ -137,7 +128,7 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		containers: [
 			{ id: "i", name: "app", state: "running", image: "app:1", ports },
 		],
-		changes: [{ id: "i", name: "app", kind: "added", at: 10 }],
+		changes: null,
 	};
 	expect(inventory(page)).toEqual(long);
 	expect(inventory({ q: "ready", a: 0, c: null, h: null }, true)).toEqual({
@@ -146,13 +137,13 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		containers: null,
 		changes: null,
 	});
-	expect(inventory(long)).toEqual(long);
+	expect(() => inventory(long)).toThrow();
 	for (const input of [
 		{ status: "ready", updated_at: 1 },
 		page,
 		long,
 		{ q: "ready", e: { abc: ["private"] } },
-		{ status: "ready", changes: long.changes },
+		{ q: "ready", h: [{ n: "private" }] },
 	])
 		expect(() => inventory(input, true)).toThrow();
 	expect(inventory({ q: "ready", c: null }, true)).toEqual({

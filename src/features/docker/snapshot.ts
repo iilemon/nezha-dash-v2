@@ -8,7 +8,6 @@ export type Row = {
 	name: string;
 	image: string;
 	health?: string;
-	network?: string;
 	network_mode?: string;
 	ports?:
 		| "limit"
@@ -18,7 +17,6 @@ export type Row = {
 				PrivatePort: number;
 				Type: string;
 		  }>;
-	published?: string;
 	state: string;
 	created?: number;
 	started?: number;
@@ -177,8 +175,7 @@ export function mergeSnapshot(old: View | undefined, v: View): View {
 		}
 		images.push(image);
 		// Retain only the tab contract, even if the server sends more.
-		const { id, name, state, health, created, started, network, published } =
-			row;
+		const { id, name, state, health, created, started } = row;
 		rows.set(id, {
 			id,
 			name,
@@ -189,18 +186,6 @@ export function mergeSnapshot(old: View | undefined, v: View): View {
 			started,
 			network_mode: row.network_mode,
 			ports: row.ports,
-			network:
-				network &&
-				["host", "none", "bridge", "custom", "shared", "default"].includes(
-					network,
-				)
-					? network
-					: undefined,
-			published:
-				typeof published === "string" &&
-				/^(?:limit|[0-9]|[1-5][0-9]|6[0-4])$/.test(published)
-					? published
-					: undefined,
 		});
 	}
 	const containers = Array.from(rows.values());
@@ -315,9 +300,6 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 	}, [id, user, revoke, attempt]);
 	return {
 		view,
-		retry: () => {
-			setView(undefined);
-			retry((x) => x + 1);
-		},
+		retry: () => retry((x) => x + 1),
 	};
 }

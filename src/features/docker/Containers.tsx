@@ -68,12 +68,6 @@ const messages: Record<string, [string, string]> = {
 	issues: ["异常", "Issues"],
 	bindings: ["端口映射", "Port bindings"],
 	exposed: ["仅声明", "Exposed only"],
-	custom: ["自定义网络", "Custom network"],
-	shared: ["共享容器网络", "Shared container network"],
-	host: ["主机网络", "Host"],
-	bridge: ["桥接网络", "Bridge"],
-	default: ["默认网络", "Default"],
-	none: ["无网络", "None"],
 	limit: ["超出上报上限", "Limit exceeded"],
 	missing: ["未上报", "Not reported"],
 	born: ["创建时间", "Created at"],
@@ -219,17 +213,17 @@ function Identifier({ id }: { id: string }) {
 function Ports({ row }: { row: Row }) {
 	const { t, zh } = useLabels();
 	const [all, setAll] = useState(false);
-	const { ports, published } = row;
-	const limit = ports === "limit" || published === "limit";
+	const { ports } = row;
+	const limit = ports === "limit";
 	const list = Array.isArray(ports) ? ports : [];
 	return (
 		<section className={s.ports}>
 			<h3>
 				<Waypoints aria-hidden size={16} />
 				{t("bindings")}
-				{published && !limit && (
+				{Array.isArray(ports) && (
 					<span>
-						{t("published")} {published}
+						{t("published")} {ports.filter((p) => p.PublicPort).length}
 						{zh ? " 条" : ""}
 					</span>
 				)}
@@ -310,7 +304,7 @@ function Panel({
 		[
 			t("network"),
 			(compact || started || (r.network_mode?.length ?? 0) > 20) &&
-				(r.network_mode || t(r.network ?? "missing")),
+				(r.network_mode || t("missing")),
 		],
 		[t("born"), date(r.created)],
 		[t("start"), started],
@@ -503,9 +497,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 											{runtime ?? (
 												<>
 													<Network size={13} aria-hidden />
-													<span>
-														{r.network_mode || t(r.network ?? "missing")}
-													</span>
+													<span>{r.network_mode || t("missing")}</span>
 												</>
 											)}
 											<ChevronDown size={16} aria-hidden />
