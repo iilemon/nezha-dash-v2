@@ -32,7 +32,7 @@ export async function read<T>(
 	signal: AbortSignal,
 ) {
 	const r = await requestJson<{ success: boolean; data: T }>(
-		`/api/v1/server/${scope.id}/containers/tab?keys=1&${query}`,
+		`/api/v1/server/${scope.id}/containers/tab?${query}`,
 		{
 			signal,
 			cache: "no-store",
