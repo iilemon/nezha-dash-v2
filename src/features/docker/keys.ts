@@ -7,7 +7,6 @@ const fields: Record<string, string> = {
 	q: "status",
 	a: "updated_at",
 	c: "containers",
-	h: "changes",
 };
 const container: Record<string, string> = {
 	i: "id",
@@ -71,6 +70,5 @@ export function inventory<T>(raw: T, anonymous = false): T {
 				row.ports = row.ports.map((p) => expand(p, port));
 			return row;
 		});
-	if (obj.changes != null) throw new Error("Unexpected history");
 	return obj as T;
 }

@@ -101,8 +101,7 @@ describe("read-only user inventory", () => {
 it("maps Docker keys per object and never combines mixed responses", () => {
 	const row = { i: "i", n: "app", s: "running", g: "app:1" };
 	const p = [{ a: "::1", u: 8080, d: 80, y: "tcp" }];
-	const h = null;
-	const page = { q: "ready", v: "vv", c: [{ ...row, p }], h };
+	const page = { q: "ready", v: "vv", c: [{ ...row, p }] };
 	const ports = [{ IP: "::1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" }];
 	const long = {
 		status: "ready",
@@ -110,14 +109,12 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		containers: [
 			{ id: "i", name: "app", state: "running", image: "app:1", ports },
 		],
-		changes: null,
 	};
 	expect(inventory(page)).toEqual(long);
-	expect(inventory({ q: "ready", a: 0, c: null, h: null }, true)).toEqual({
+	expect(inventory({ q: "ready", a: 0, c: null }, true)).toEqual({
 		status: "ready",
 		updated_at: 0,
 		containers: null,
-		changes: null,
 	});
 	expect(() => inventory(long)).toThrow();
 	for (const input of [

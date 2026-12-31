@@ -99,20 +99,16 @@ function Overview({ counts }: { counts: number[] }) {
 				maximumFractionDigits: 1,
 			}).format(ratio)
 		: "—";
-	// Only the running population contributes to this ring. The remainder has no state label.
-	const segments = total > 1 && total <= 24 ? total : 1;
-	const step = 360 / segments;
-	const gap = segments > 1 ? Math.min(5, step / 5) : 0;
 	return (
 		<Card className={s.overview} role="region" aria-label={t("overview")}>
-			<div className={s.headline}>
+			<div className="flex items-center gap-2 border-b border-border/70 pb-4 max-md:col-span-full max-md:pb-3.5">
 				<Boxes size={19} aria-hidden />
 				<h2 className="text-base font-[550]">{t("overview")}</h2>
-				<span className="ml-auto">
+				<span className="ml-auto text-[13px] text-muted-foreground">
 					{zh ? `共 ${total} 个` : `${total} total`}
 				</span>
 			</div>
-			<div className={s.meter}>
+			<div className="relative m-auto flex aspect-square w-full max-w-[132px] flex-col items-center justify-center gap-0.5 md:col-start-1 md:row-start-1 md:row-end-3 md:max-w-[142px]">
 				<svg
 					className="absolute inset-0 size-full"
 					viewBox="0 0 120 120"
@@ -120,58 +116,51 @@ function Overview({ counts }: { counts: number[] }) {
 					strokeWidth="7"
 					aria-hidden
 				>
-					{Array.from({ length: segments }, (_, i) => (
-						<circle
-							key={i * step}
-							cx="60"
-							cy="60"
-							r="54"
-							pathLength="360"
-							strokeDasharray={`${step - gap} 360`}
-							transform={`rotate(${i * step + gap / 2 - 90} 60 60)`}
-							className="stroke-stone-100 dark:stroke-stone-800"
-						/>
-					))}
-					{ratio > 0 && (
+					<circle
+						cx="60"
+						cy="60"
+						r="54"
+						className="stroke-stone-100 dark:stroke-stone-800"
+					/>
+					{running > 0 && (
 						<circle
 							cx="60"
 							cy="60"
 							r="54"
-							pathLength="360"
-							transform={`rotate(${gap / 2 - 90} 60 60)`}
-							strokeDasharray={
-								gap
-									? Array.from(
-											{ length: running },
-											(_, i) =>
-												`${step - gap} ${i === running - 1 ? 360 : gap}`,
-										).join(" ")
-									: `${ratio * 360} 360`
-							}
+							pathLength="100"
+							transform="rotate(-90 60 60)"
+							strokeDasharray={`${ratio * 100} 100`}
 							className="stroke-green-500"
 						/>
 					)}
 				</svg>
-				<strong>{percent}</strong>
-				<span>{t("ratio")}</span>
+				<strong className="text-lg leading-tight font-[550] tracking-tight min-[371px]:text-[21px] md:text-2xl">
+					{percent}
+				</strong>
+				<span className="text-xs text-muted-foreground min-[371px]:text-[13px]">
+					{t("ratio")}
+				</span>
 			</div>
-			<dl className={s.metrics}>
+			<dl className="flex flex-col gap-2.5 md:grid md:grid-cols-3 md:gap-0 md:divide-x md:divide-border/70">
 				{["running", "exited", "issues"].map((key, i) => (
 					<div
 						key={key}
+						className="flex items-center justify-between gap-1 md:grid md:justify-items-center md:justify-normal"
 						data-tone={i === 0 ? "green" : i === 2 && issues ? "red" : "grey"}
 					>
-						<dt>
+						<dt className="flex items-center gap-1.5 text-xs text-muted-foreground min-[371px]:text-[13px]">
 							<i />
 							{t(key)}
 						</dt>
-						<dd>{counts[i + 1]}</dd>
+						<dd className="text-[19px] leading-tight font-medium md:text-2xl">
+							{counts[i + 1]}
+						</dd>
 					</div>
 				))}
 			</dl>
 			{issues > 0 && (
-				<p className={s.note}>
-					<Info size={14} />
+				<p className="col-span-full flex items-center justify-center gap-1.5 border-t border-border/70 pt-3.5 text-xs text-muted-foreground">
+					<Info className="shrink-0" size={14} />
 					{t("overlap")}
 				</p>
 			)}
@@ -242,7 +231,9 @@ function Ports({ row }: { row: Row }) {
 				<p>{t(limit ? "limit" : ports ? "unpublished" : "missing")}</p>
 			) : (
 				<>
-					<div className={s.map}>
+					<div
+						className={`${s.map} divide-y divide-border/70 rounded-[10px] bg-muted/60 px-2 py-[3px] min-[371px]:px-3`}
+					>
 						<div>
 							<span>{t("hostPort")}</span>
 							<span>{t("target")}</span>
@@ -430,15 +421,16 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 	return (
 		<div
 			ref={root}
-			className={s.list}
+			className={`group ${s.list}`}
 			data-columns={columns}
 			data-compact={compact}
 		>
-			<div className={s.filters}>
+			<div className="mb-3.5 flex flex-wrap items-center justify-center gap-0.5 md:mb-[18px] md:gap-1">
 				{Object.entries(groups).map(([key, group]) => (
 					<button
 						type="button"
 						key={key}
+						className={s.filter}
 						data-tone={key === "issues" && group.length ? "red" : ""}
 						aria-pressed={filter === key}
 						onClick={() => {
@@ -446,7 +438,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 							setSelected("");
 						}}
 					>
-						{t(key)} <span>{group.length}</span>
+						{t(key)} <span className="text-xs">{group.length}</span>
 					</button>
 				))}
 			</div>
@@ -473,7 +465,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 								<button
 									type="button"
 									key={r.id}
-									className={s.item}
+									className={`group/item ${s.item}`}
 									aria-expanded={expanded}
 									aria-controls={expanded ? panelId : undefined}
 									onClick={() => setSelected(expanded ? "" : r.id)}
@@ -485,7 +477,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 										{r.name}
 									</span>
 									<span
-										className={s.state}
+										className="flex shrink-0 items-center gap-1.5 text-(color:--ink)"
 										data-tone={
 											issue(r)
 												? "red"
@@ -499,23 +491,33 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 										<i />
 										{t(status)}
 									</span>
-									<span className={s.meta}>
+									<span className="col-span-full flex min-w-0 items-center justify-between gap-2 text-muted-foreground leading-[18px] group-data-[compact=true]:row-start-2 group-data-[compact=true]:pr-[23px]">
 										<span className="truncate" title={r.image}>
 											{r.image}
 										</span>
 										{compact && runtime}
 									</span>
 									{compact ? (
-										<ChevronDown className={s.chevron} size={16} aria-hidden />
+										<ChevronDown
+											className="col-start-2 row-start-2 justify-self-end text-muted-foreground group-aria-expanded/item:rotate-180"
+											size={16}
+											aria-hidden
+										/>
 									) : (
-										<span className={s.sub}>
+										<span className="col-span-full mt-[7px] flex items-center gap-1.5 border-t border-border/70 pt-2.5 leading-[18px] text-muted-foreground">
 											{runtime ?? (
 												<>
 													<Network size={13} aria-hidden />
-													<span>{r.network_mode || t("missing")}</span>
+													<span className="truncate">
+														{r.network_mode || t("missing")}
+													</span>
 												</>
 											)}
-											<ChevronDown size={16} aria-hidden />
+											<ChevronDown
+												className="ml-auto shrink-0 group-aria-expanded/item:rotate-180"
+												size={16}
+												aria-hidden
+											/>
 										</span>
 									)}
 								</button>
