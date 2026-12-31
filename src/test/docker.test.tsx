@@ -11,6 +11,8 @@ import {
 } from "@/features/docker/snapshot";
 
 describe("read-only user inventory", () => {
+	const full = { status: "ready", version: "a" };
+	const delta = { status: "ready", base: "a", version: "b" };
 	const row = {
 		name: "web",
 		id: "abc",
@@ -29,22 +31,15 @@ describe("read-only user inventory", () => {
 			],
 		};
 		const base = mergeSnapshot(undefined, {
-			status: "ready",
-			version: "v1",
+			...full,
 			containers: [privateRow],
 		});
-		expect(base.containers?.[0]?.network_mode).toBe("private-net");
-		expect(
-			JSON.stringify(
-				mergeSnapshot(base, { status: "ready", summary: [1, 1, 0, 0] }),
-			),
-		).not.toMatch(/private-net|192\.0|8080/);
-		expect(base.containers?.[0]?.published).toBe("2");
+		expect(base.containers?.[0]).toMatchObject(privateRow);
+		const projected = { status: "ready", summary: [1, 1, 0, 0] };
+		expect(mergeSnapshot(base, { ...projected })).toStrictEqual(projected);
 		for (const published of ["0", "limit", undefined, "8080"]) {
 			const next = mergeSnapshot(base, {
-				status: "ready",
-				base: "v1",
-				version: "v2",
+				...delta,
 				containers: [{ ...row, published, network: "container:hidden" }],
 			});
 			expect(next.containers?.[0]?.network).toBeUndefined();
@@ -59,12 +54,9 @@ describe("read-only user inventory", () => {
 		expect(imageTag("localhost:5000/app:v1@sha256:abc")).toBe("v1");
 		expect(imageTag("app")).toBe("");
 	});
-	it("does not assume an ordinary stop was an incident", () => {
-		expect(issue({ ...row, state: "exited" })).toBe(false);
-		expect(issue({ ...row, state: "dead" })).toBe(true);
-		expect(issue({ ...row, health: "unhealthy" })).toBe(true);
-	});
 	it.each([
+		["exited", undefined, "exited", false],
+		["dead", undefined, "dead", true],
 		["running", undefined, "running", false],
 		["running", "healthy", "running", false],
 		["running", "starting", "starting", false],
@@ -99,14 +91,11 @@ describe("read-only user inventory", () => {
 
 	it("merges a rename, rebuild and local image references atomically", () => {
 		const base = mergeSnapshot(undefined, {
-			status: "ready",
-			version: "a",
+			...full,
 			containers: [row, { ...row, id: "def", image: "^0", name: "old" }],
 		});
 		const next = mergeSnapshot(base, {
-			status: "ready",
-			version: "b",
-			base: "a",
+			...delta,
 			edits: { def: ["cache", "exited", ""] },
 			removed: ["abc"],
 			containers: [{ ...row, id: "new" }],
@@ -128,49 +117,25 @@ describe("read-only user inventory", () => {
 			{ removed: ["unknown"] },
 			{ removed: ["abc", "abc"] },
 			{ containers: [{ ...row, image: "^0" }] },
-			{
-				edits: {
-					missing: ["other", "running", ""] as [string, string, string],
-				},
-			},
-		]) {
-			expect(() =>
-				mergeSnapshot(base, {
-					status: "ready",
-					version: "b",
-					base: "a",
-					...op,
-				}),
-			).toThrow();
+			{ edits: { missing: ["other", "running", ""] } },
+		] satisfies Partial<Parameters<typeof mergeSnapshot>[1]>[]) {
+			expect(() => mergeSnapshot(base, { ...delta, ...op })).toThrow();
+			expect(base.containers?.map((r) => r.id)).toEqual(["abc", "def"]);
 		}
 	});
 });
 
 it("maps Docker keys per object and never combines mixed responses", () => {
-	const row = {
-		i: "i",
-		n: "app",
-		s: "running",
-		g: "app:1",
-		p: [{ a: "::1", u: 8080, d: 80, y: "tcp" }],
-	};
-	const page = {
-		q: "ready",
-		v: "vv",
-		c: [row],
-		h: [{ i: "i", n: "app", k: "added", a: 10 }],
-	};
+	const row = { i: "i", n: "app", s: "running", g: "app:1" };
+	const p = [{ a: "::1", u: 8080, d: 80, y: "tcp" }];
+	const h = [{ i: "i", n: "app", k: "added", a: 10 }];
+	const page = { q: "ready", v: "vv", c: [{ ...row, p }], h };
+	const ports = [{ IP: "::1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" }];
 	const long = {
 		status: "ready",
 		version: "vv",
 		containers: [
-			{
-				id: "i",
-				name: "app",
-				state: "running",
-				image: "app:1",
-				ports: [{ IP: "::1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" }],
-			},
+			{ id: "i", name: "app", state: "running", image: "app:1", ports },
 		],
 		changes: [{ id: "i", name: "app", kind: "added", at: 10 }],
 	};
@@ -181,11 +146,9 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 		containers: null,
 		changes: null,
 	});
-	expect(() => inventory({ status: "ready", updated_at: 1 }, true)).toThrow();
 	expect(inventory(long)).toEqual(long);
-	expect(() => inventory({ z: [{ i: 1, n: "host", ...page }] })).toThrow();
-	expect(() => inventory({ nodes: [long] })).toThrow();
 	for (const input of [
+		{ status: "ready", updated_at: 1 },
 		page,
 		long,
 		{ q: "ready", e: { abc: ["private"] } },
@@ -207,13 +170,16 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 			mergeSnapshot(undefined, { status: "ready", summary }),
 		).toThrow();
 	}
-	expect(inventory({ q: "ready", s: [1, 1, 0, 0], c: [row] })).toEqual({
+	expect(inventory({ q: "ready", s: [1, 1, 0, 0], c: page.c })).toEqual({
 		status: "ready",
 		summary: [1, 1, 0, 0],
 	});
-	expect(() => inventory({ ...page, status: "ready" })).toThrow();
-	expect(() => inventory({ ...long, c: [row] })).toThrow();
-	expect(() =>
-		inventory({ ...page, c: [{ ...row, id: "collision" }] }),
-	).toThrow();
+	for (const invalid of [
+		{ z: [{ i: 1, n: "host", ...page }] },
+		{ nodes: [long] },
+		{ ...page, status: "ready" },
+		{ ...long, c: page.c },
+		{ ...page, c: [{ ...page.c[0], id: "collision" }] },
+	])
+		expect(() => inventory(invalid)).toThrow();
 });

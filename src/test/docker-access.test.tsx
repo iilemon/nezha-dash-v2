@@ -7,14 +7,14 @@ import { useDockerTab } from "@/features/docker/access";
 const request = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/http", () => ({ requestJson: request }));
 
+const setting = (docker_visibility: string) => ({
+	data: { config: { docker_visibility } },
+});
 const ready = { success: true, data: { q: "ready" } };
 function mount(visible = true) {
 	const client = new QueryClient();
 	request.mockClear();
-	if (visible)
-		client.setQueryData(["setting"], {
-			data: { config: { docker_visibility: "authorized" } },
-		});
+	if (visible) client.setQueryData(["setting"], setting("authorized"));
 	client.setQueryData(["login-user"], { data: { id: 7 } });
 	const select = vi.fn();
 	const hook = renderHook((id: string) => useDockerTab(id, "Detail", select), {
@@ -69,9 +69,7 @@ it("discards old replies after navigation or revoked access", async () => {
 it("does not probe an old or hidden dashboard", async () => {
 	const hook = mount(false);
 	await act(async () => {
-		hook.client.setQueryData(["setting"], {
-			data: { config: { docker_visibility: "hidden" } },
-		});
+		hook.client.setQueryData(["setting"], setting("hidden"));
 	});
 	expect(hook.result.current).toBeNull();
 	expect(request).not.toHaveBeenCalled();
