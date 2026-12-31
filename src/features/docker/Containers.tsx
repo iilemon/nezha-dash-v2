@@ -107,11 +107,11 @@ function Overview({ counts }: { counts: number[] }) {
 		<Card className={s.overview} role="region" aria-label={t("overview")}>
 			<div className={s.headline}>
 				<Boxes size={19} aria-hidden />
-				<h2>{t("overview")}</h2>
-				<span>{zh ? `共 ${total} 个` : `${total} total`}</span>
+				<h2 className="text-base font-[550]">{t("overview")}</h2>
+				<span className="ml-auto">{zh ? `共 ${total} 个` : `${total} total`}</span>
 			</div>
 			<div className={s.meter}>
-				<svg viewBox="0 0 120 120" fill="none" strokeWidth="7" aria-hidden>
+				<svg className="absolute inset-0 size-full" viewBox="0 0 120 120" fill="none" strokeWidth="7" aria-hidden>
 					{Array.from({ length: segments }, (_, i) => (
 						<circle
 							key={i * step}
@@ -185,9 +185,10 @@ function Identifier({ id }: { id: string }) {
 		}
 	}
 	return (
-		<div className={s.identifier}>
+		<div className="flex items-center justify-end gap-0.5">
 			<button
 				type="button"
+				className="min-w-0 text-right wrap-anywhere hover:underline"
 				aria-label={t("more")}
 				aria-expanded={show}
 				onClick={() => setShow(!show)}
@@ -196,6 +197,7 @@ function Identifier({ id }: { id: string }) {
 			</button>
 			<button
 				type="button"
+				className="flex-none p-[5px] text-muted-foreground hover:text-inherit max-md:-my-1 max-md:p-2"
 				title={t("copy")}
 				aria-label={done ? t("copied") : t("copy")}
 				onClick={copy}
@@ -233,7 +235,7 @@ function Ports({ row }: { row: Row }) {
 			) : (
 				<>
 					<div className={s.map}>
-						<div className={s.portLabels}>
+						<div>
 							<span>{t("hostPort")}</span>
 							<span>{t("target")}</span>
 						</div>
@@ -261,7 +263,7 @@ function Ports({ row }: { row: Row }) {
 					{list.length > 4 && (
 						<button
 							type="button"
-							className={s.more}
+							className="pt-2.5 text-xs text-muted-foreground underline underline-offset-[3px]"
 							aria-expanded={all}
 							onClick={() => setAll(!all)}
 						>
@@ -337,9 +339,9 @@ function Panel({
 						</dd>
 					</div>
 				</dl>
-				<details className={s.full}>
-					<summary>{t("full")}</summary>
-					<dl>
+				<details className="mt-1.5 wrap-anywhere">
+					<summary className="w-fit cursor-pointer py-1 text-xs text-muted-foreground">{t("full")}</summary>
+					<dl className="py-2">
 						<div>
 							<dt>{t("name")}</dt>
 							<dd>{r.name}</dd>
@@ -452,7 +454,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 							const status = cardStatus(r);
 							const uptime = duration(r);
 							const runtime = uptime && (
-								<span className={s.runtime}>
+								<span className="inline-flex flex-none items-center gap-[5px] whitespace-nowrap">
 									<Clock3 size={13} aria-hidden />
 									{uptime}
 								</span>
@@ -466,7 +468,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 									aria-controls={expanded ? panelId : undefined}
 									onClick={() => setSelected(expanded ? "" : r.id)}
 								>
-									<span className={s.title} title={r.name}>
+									<span className="truncate text-[15px] leading-[21px] font-semibold" title={r.name}>
 										{r.name}
 									</span>
 									<span
@@ -485,7 +487,7 @@ function Inventory({ rows, now }: { rows: Row[]; now?: number }) {
 										{t(status)}
 									</span>
 									<span className={s.meta}>
-										<span className={s.image} title={r.image}>
+										<span className="truncate" title={r.image}>
 											{r.image}
 										</span>
 										{compact && runtime}

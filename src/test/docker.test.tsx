@@ -7,12 +7,11 @@ import {
 	imageTag,
 	issue,
 	lifecycle,
-	mergeSnapshot,
+	acceptSnapshot,
 } from "@/features/docker/snapshot";
 
 describe("read-only user inventory", () => {
 	const full = { status: "ready", version: "a" };
-	const delta = { status: "ready", base: "a", version: "b" };
 	const row = {
 		name: "web",
 		id: "abc",
@@ -28,14 +27,14 @@ describe("read-only user inventory", () => {
 				{ IP: "192.0.2.1", PublicPort: 8080, PrivatePort: 80, Type: "tcp" },
 			],
 		};
-		const base = mergeSnapshot(undefined, {
+		const base = acceptSnapshot(undefined, {
 			...full,
 			containers: [privateRow],
 		});
 		expect(base.containers?.[0]).toMatchObject(privateRow);
 		const projected = { status: "ready", summary: [1, 1, 0, 0] };
-		expect(mergeSnapshot(base, { ...projected })).toStrictEqual(projected);
-		const next = mergeSnapshot(base, { ...delta, containers: [row] });
+		expect(acceptSnapshot(base, { ...projected })).toStrictEqual(projected);
+		const next = acceptSnapshot(base, { ...full, version: "b", containers: [row] });
 		expect(next.containers?.[0]?.network_mode).toBeUndefined();
 		expect(next.containers?.[0]?.ports).toBeUndefined();
 	});
@@ -80,39 +79,14 @@ describe("read-only user inventory", () => {
 		expect(elapsed({ ...row, started: 110 }, 300)).toBe(190);
 	});
 
-	it("merges a rename, rebuild and local image references atomically", () => {
-		const base = mergeSnapshot(undefined, {
-			...full,
-			containers: [row, { ...row, id: "def", image: "^0", name: "old" }],
-		});
-		const next = mergeSnapshot(base, {
-			...delta,
-			edits: { def: ["cache", "exited", ""] },
-			removed: ["abc"],
-			containers: [{ ...row, id: "new" }],
-		});
-		expect(next.containers?.map((r) => [r.id, r.name, r.image])).toEqual([
-			["def", "cache", "web"],
-			["new", "web", "web"],
-		]);
-		expect(base.containers?.[1]?.name).toBe("old");
-		expect(
-			mergeSnapshot(next, { status: "ready", version: "b", unchanged: true })
-				.containers,
-		).toBe(next.containers);
-		expect(
-			mergeSnapshot(next, { status: "ready", containers: [] }).containers,
-		).toEqual([]);
-		for (const op of [
-			{ base: "lost" },
-			{ removed: ["unknown"] },
-			{ removed: ["abc", "abc"] },
-			{ containers: [{ ...row, image: "^0" }] },
-			{ edits: { missing: ["other", "running", ""] } },
-		] satisfies Partial<Parameters<typeof mergeSnapshot>[1]>[]) {
-			expect(() => mergeSnapshot(base, { ...delta, ...op })).toThrow();
-			expect(base.containers?.map((r) => r.id)).toEqual(["abc", "def"]);
-		}
+	it("reuses rows only for an unchanged version in the same view", () => {
+		const base = acceptSnapshot(undefined, { ...full, containers: [row] });
+		const same = { ...full, unchanged: true };
+		expect(acceptSnapshot(base, same).containers).toBe(base.containers);
+		expect(() => acceptSnapshot(undefined, same)).toThrow();
+		expect(() => acceptSnapshot(base, { ...same, version: "b" })).toThrow();
+		expect(() => acceptSnapshot(base, { ...full, containers: [row, row] })).toThrow();
+		expect(acceptSnapshot(base, { ...full, containers: [] }).containers).toEqual([]);
 	});
 });
 
@@ -158,7 +132,7 @@ it("maps Docker keys per object and never combines mixed responses", () => {
 	]) {
 		expect(() => inventory({ q: "ready", s: summary })).toThrow();
 		expect(() =>
-			mergeSnapshot(undefined, { status: "ready", summary }),
+			acceptSnapshot(undefined, { status: "ready", summary }),
 		).toThrow();
 	}
 	expect(inventory({ q: "ready", s: [1, 1, 0, 0], c: page.c })).toEqual({

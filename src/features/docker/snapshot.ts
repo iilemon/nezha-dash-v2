@@ -24,9 +24,6 @@ export type Row = {
 type View = {
 	summary?: number[];
 	server_time?: number;
-	base?: string;
-	removed?: string[];
-	edits?: Record<string, [string, string, string]>;
 	status: string;
 	version?: string;
 	unchanged?: boolean;
@@ -88,120 +85,30 @@ export function elapsed(r: Row, now: number) {
 		return null;
 	return Math.floor(now - r.started);
 }
-// References are local to the incoming vector. Build a fresh value so a
-// rejected operation can never partially modify the last accepted page.
-export function mergeSnapshot(old: View | undefined, v: View): View {
-	const fail = (): never => {
-		throw new Error("Invalid container snapshot");
-	};
+// Only a matching version in this active session can reuse a previous list.
+export function acceptSnapshot(old: View | undefined, v: View): View {
 	if (v.summary !== undefined)
 		return { status: v.status, summary: counts(v.summary) };
 	if (v.unchanged) {
-		if (
-			!old?.version ||
-			old.version !== v.version ||
-			v.base ||
-			v.edits ||
-			v.removed ||
-			v.containers ||
-			!old.containers
-		)
-			return fail();
+		if (!old?.version || old.version !== v.version || !old.containers || v.containers)
+			throw new Error("Invalid inventory version");
 		return { ...v, containers: old.containers };
 	}
-	if (v.base) {
-		if (
-			!old?.containers ||
-			old.version !== v.base ||
-			!v.version ||
-			v.version === v.base
-		)
-			return fail();
-	} else if (!Array.isArray(v.containers) || v.removed || v.edits)
-		return fail();
-	const incoming = v.containers ?? [];
-	const edits = Object.entries(v.edits ?? {});
-	if (
-		!Array.isArray(incoming) ||
-		incoming.length > 512 ||
-		edits.length > 512 ||
-		(v.removed?.length ?? 0) > 512
-	)
-		return fail();
-	const rows = new Map((v.base ? old?.containers : [])?.map((r) => [r.id, r]));
-	const touched = new Set<string>();
-	function once(id: string) {
-		if (!id || touched.has(id)) return fail();
-		touched.add(id);
+	const rows = v.containers;
+	if (!Array.isArray(rows) || rows.length > 512)
+		throw new Error("Invalid inventory");
+	const ids = new Set<string>();
+	const names = new Set<string>();
+	for (const row of rows) {
+		if (!row.id || !row.name || !row.state || !row.image ||
+			ids.has(row.id) || names.has(row.name))
+			throw new Error("Invalid container");
+		ids.add(row.id);
+		names.add(row.name);
 	}
-	for (const id of v.removed ?? []) {
-		once(id);
-		if (!rows.delete(id)) return fail();
-	}
-	for (const [id, edit] of edits) {
-		once(id);
-		const r = rows.get(id);
-		if (
-			!r ||
-			!Array.isArray(edit) ||
-			edit.length !== 3 ||
-			edit.some((x) => typeof x !== "string") ||
-			!edit[0] ||
-			!edit[1]
-		)
-			return fail();
-		rows.set(id, {
-			...r,
-			name: edit[0],
-			state: edit[1],
-			health: edit[2] || undefined,
-		});
-	}
-	const images: string[] = [];
-	for (const row of incoming) {
-		once(row.id);
-		let image = row.image;
-		if (!row.name || !row.state || !image) return fail();
-		if (image.startsWith("^")) {
-			const i = Number(image.slice(1));
-			if (
-				!Number.isInteger(i) ||
-				i < 0 ||
-				i >= images.length ||
-				image !== `^${i}`
-			)
-				return fail();
-			image = images[i];
-		}
-		images.push(image);
-		// Retain only the tab contract, even if the server sends more.
-		const { id, name, state, health, created, started } = row;
-		rows.set(id, {
-			id,
-			name,
-			image,
-			state,
-			health,
-			created,
-			started,
-			network_mode: row.network_mode,
-			ports: row.ports,
-		});
-	}
-	const containers = Array.from(rows.values());
-	if (
-		rows.size > 512 ||
-		new Set(containers.map((r) => r.name)).size !== rows.size
-	)
-		return fail();
-	return {
-		status: v.status,
-		version: v.version,
-		updated_at: v.updated_at,
-		server_time: v.server_time,
-		containers,
-	};
+	return v;
 }
+
 export function useSnapshot({ id, user, revoke }: Scope) {
 	const [view, setView] = useState<View>();
 	const [attempt, retry] = useState(0);
@@ -226,21 +133,14 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 			pending = task;
 			const timeout = setTimeout(() => task.abort(), 10000);
 			try {
-				const request = async (query: string) => {
-					const data = await read<View>(
-						{ id, user, revoke },
-						query,
-						task.signal,
-					);
-					if (task.signal.aborted || pending !== task) throw new Error();
-					if (["disabled", "unavailable", "pending"].includes(data.status))
-						throw new ApiError("Access unavailable", 200, undefined);
-					return data;
-				};
-				const data = await request(
-					`patch=1&version=${encodeURIComponent(cache?.version ?? "")}`,
+				const data = await read<View>(
+					{ id, user, revoke },
+					`version=${encodeURIComponent(cache?.version ?? "")}`,
+					task.signal,
 				);
-				if (pending !== task) return;
+				if (pending !== task || task.signal.aborted) throw new Error();
+				if (["disabled", "unavailable", "pending"].includes(data.status))
+					throw new ApiError("Access unavailable", 200, undefined);
 				if (data.status !== "ready") {
 					cache = undefined;
 					setView({
@@ -249,18 +149,7 @@ export function useSnapshot({ id, user, revoke }: Scope) {
 							: "failed",
 					});
 				} else {
-					try {
-						cache = mergeSnapshot(cache, data);
-					} catch {
-						// Only protocol failures get one plain GET. Never retry authorization failures.
-						if (!cache && !data.base && !data.unchanged) throw new Error();
-						cache = undefined;
-						setView(undefined);
-						const full = await request("");
-						if (pending !== task) return;
-						if (full.status !== "ready") throw new Error();
-						cache = mergeSnapshot(undefined, full);
-					}
+					cache = acceptSnapshot(cache, data);
 					setView(cache);
 				}
 			} catch (error) {

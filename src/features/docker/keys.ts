@@ -1,10 +1,7 @@
-// Only the user tab projection is accepted. Dynamic edit keys are container IDs.
+// Only the user tab projection is accepted.
 const fields: Record<string, string> = {
 	s: "summary",
 	t: "server_time",
-	b: "base",
-	e: "edits",
-	r: "removed",
 	v: "version",
 	u: "unchanged",
 	q: "status",
